@@ -2,14 +2,20 @@ namespace BlasterDuelRemastered.Core;
 
 internal sealed class ShipState
 {
-    internal ShipState(int slot)
+    internal ShipState(int slot, bool manualLaunch = false, ShipGeometry? geometry = null)
     {
         Slot = slot;
+        ManualLaunch = manualLaunch;
+        Geometry = geometry ?? ShipGeometry.Remastered;
         ResetForLaunch();
         RefreshBounds();
     }
 
     internal int Slot { get; }
+    internal bool ManualLaunch { get; }
+    private ShipGeometry Geometry { get; }
+    internal bool WaitingToLaunch { get; private set; }
+    internal bool FireRequested { get; set; }
     internal float X { get; set; }
     internal float Y { get; set; }
     internal float Heading { get; set; }
@@ -29,20 +35,20 @@ internal sealed class ShipState
         LegacySpeed = 0;
         Energy = 100;
         IsActive = false;
+        WaitingToLaunch = ManualLaunch;
+        FireRequested = false;
         TurnLeft = TurnRight = false;
         // A reset preserves launch initialization, unlike a newly constructed ship.
     }
 
-    internal void RefreshBounds()
-    {
-        const float width = 45;
-        const float height = 60;
-        Bounds = new((int)(X + width / 4), (int)(Y + width / 4),
-            (int)(X + width), (int)(Y + height - height / 4));
-    }
+    internal void AuthorizeLaunch() => WaitingToLaunch = false;
+
+    internal void RefreshBounds() => Bounds = Geometry.BoundsAt(X, Y);
 
     internal ShipSnapshot Capture() => new(
-        Slot, X, Y, Heading, ShipFlight.ToUnitsPerSecond(LegacySpeed), Energy, IsActive);
+        Slot, X, Y, Heading, ShipFlight.ToUnitsPerSecond(LegacySpeed), Energy,
+        WaitingToLaunch ? ShipFlightPhase.WaitingToLaunch :
+        IsActive ? ShipFlightPhase.Active : ShipFlightPhase.Launching, FireRequested);
 }
 
 internal readonly record struct ShipBounds(int Left, int Top, int Right, int Bottom);

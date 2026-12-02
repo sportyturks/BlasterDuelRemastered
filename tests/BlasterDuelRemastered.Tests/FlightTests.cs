@@ -17,7 +17,7 @@ public class FlightTests(ITestOutputHelper output)
         Assert.Equal(spawnX.Length, initial.Count);
         for (var slot = 0; slot < initial.Count; slot++)
         {
-            Assert.Equal(new(slot, spawnX[slot], 750, 270, 0, 100, false), initial[slot]);
+            Assert.Equal(new(slot, spawnX[slot], 750, 270, 0, 100, ShipFlightPhase.Launching, false), initial[slot]);
         }
 
         for (var tick = 0; tick < 72; tick++)
@@ -247,7 +247,7 @@ public class FlightTests(ITestOutputHelper output)
         return samples;
     }
 
-    private static ShipState ActiveShip(float x, float y, float heading) => new(0)
+    private static ShipState ActiveShip(float x, float y, float heading) => new(0, geometry: ShipGeometry.Legacy)
     {
         X = x, Y = y, Heading = heading, IsActive = true, LaunchInitialized = true, LegacySpeed = 6
     };

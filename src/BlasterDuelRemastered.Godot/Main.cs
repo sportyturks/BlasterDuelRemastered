@@ -1,11 +1,205 @@
+#nullable enable
+
+using System.Linq;
+using BlasterDuelRemastered.Core;
 using Godot;
 
-public partial class Main : Node2D
+public partial class Main : Control
 {
+    private readonly LocalInput _input = new();
+    internal const LaunchMode DefaultLaunchMode = LaunchMode.ManualForHumanSlots;
+    private RoundSimulation _round = new(1, DefaultLaunchMode);
+    private LaunchMode _launchMode = DefaultLaunchMode;
+    private ShipGeometry _geometry = ShipGeometry.Remastered;
+    private FlightSmoke? _smoke;
+    private Window _window = null!;
+    private Control _clip = null!;
+    private ArenaView _arena = null!;
+    private PanelContainer _hud = null!;
+    private Label _diagnostics = null!;
+    private bool _acceptInput = true;
+    private bool _restartQueued;
+    private bool _classic;
+
+    internal RoundSnapshot Snapshot => _round.Snapshot;
+    internal bool IsClassic => _classic;
+    internal Control ArenaClip => _clip;
+    internal ArenaView Arena => _arena;
+
     public override void _Ready()
     {
-        GD.Print("BlasterDuelRemastered initialized successfully.");
-        GD.Print($"Godot version: {Engine.GetVersionInfo()["string"]}");
-        GD.Print($".NET version: {System.Environment.Version}");
+        if (Engine.PhysicsTicksPerSecond != SimulationTiming.TicksPerSecond)
+        {
+            GD.PushError($"Flight requires {SimulationTiming.TicksPerSecond} physics ticks/s; " +
+                $"Godot is configured for {Engine.PhysicsTicksPerSecond}.");
+            SetPhysicsProcess(false);
+            GetTree().Quit(1);
+            return;
+        }
+
+        _clip = GetNode<Control>("ArenaClip");
+        _arena = GetNode<ArenaView>("ArenaClip/Arena");
+        _hud = GetNode<PanelContainer>("Diagnostics");
+        _diagnostics = GetNode<Label>("Diagnostics/Text");
+        _window = GetWindow();
+        _acceptInput = _window.HasFocus();
+        _window.FocusEntered += OnFocusEntered;
+        _window.FocusExited += OnFocusExited;
+        foreach (var device in Input.GetConnectedJoypads())
+            _input.ConnectionChanged(device, true);
+        Input.JoyConnectionChanged += _input.ConnectionChanged;
+        Resized += Relayout;
+        _hud.MinimumSizeChanged += PlaceHud;
+        Relayout();
+        Present();
+
+        if (OS.GetCmdlineUserArgs().Contains("--flight-smoke"))
+            _smoke = new FlightSmoke(this);
+        GD.Print($"Flight prototype ready: {Engine.PhysicsTicksPerSecond} physics ticks/s.");
+    }
+
+    public override void _ExitTree()
+    {
+        if (_window is null)
+            return;
+        _window.FocusEntered -= OnFocusEntered;
+        _window.FocusExited -= OnFocusExited;
+        Input.JoyConnectionChanged -= _input.ConnectionChanged;
+    }
+
+    public override void _Input(InputEvent input)
+    {
+        if (!_acceptInput)
+            return;
+        _input.ReadEvent(input);
+        if (input is not InputEventKey { Pressed: true, Echo: false } key)
+            return;
+
+        switch (key.PhysicalKeycode)
+        {
+            case Key.F2: SetClassic(!_classic); break;
+            case Key.F3: _hud.Visible = !_hud.Visible; break;
+            case Key.F4: QueueGeometryToggle(); break;
+            case Key.F5: _restartQueued = true; break;
+            case Key.F6:
+                _launchMode = _launchMode == LaunchMode.Automatic ? DefaultLaunchMode : LaunchMode.Automatic;
+                _restartQueued = true;
+                break;
+            case Key.F11:
+                _window.Mode = _window.Mode == Window.ModeEnum.Fullscreen
+                    ? Window.ModeEnum.Windowed : Window.ModeEnum.Fullscreen;
+                break;
+            default: return;
+        }
+        GetViewport().SetInputAsHandled();
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        var commands = _input.Sample();
+        if (_smoke is not null && !_smoke.TryPrepare(out commands))
+            return;
+
+        if (_restartQueued)
+        {
+            _round = new RoundSimulation(checked(Snapshot.RoundId + 1), _launchMode, commands, _geometry);
+            _restartQueued = false;
+        }
+        _round.Step(commands);
+        _smoke?.AfterPhysics();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_arena is not null)
+            Present();
+    }
+
+    internal void QueueRestart() => _restartQueued = true;
+
+    internal void QueueGeometryToggle()
+    {
+        _geometry = _geometry == ShipGeometry.Remastered ? ShipGeometry.Legacy : ShipGeometry.Remastered;
+        QueueRestart();
+    }
+
+    internal void SetClassic(bool classic)
+    {
+        _classic = classic;
+        Relayout();
+    }
+
+    private void OnFocusEntered() => _acceptInput = true;
+
+    private void OnFocusExited()
+    {
+        _acceptInput = false;
+        _input.ClearHeld();
+    }
+
+    private void Relayout() => Layout(Size);
+
+    internal void Layout(Vector2 available)
+    {
+        var logical = ArenaView.LogicalSize;
+        var scale = Mathf.Min(available.X / logical.X, available.Y / logical.Y);
+        var fitted = logical * scale;
+        _clip.Position = (available - fitted) / 2;
+        _clip.Size = fitted;
+        _arena.Scale = new Vector2(scale, scale);
+
+        PlaceHud();
+        QueueRedraw();
+    }
+
+    private void PlaceHud()
+    {
+        var sideWidth = _clip.Position.X;
+        var hudWidth = _hud.GetCombinedMinimumSize().X;
+        _hud.ResetSize();
+        _hud.Position = !_classic && sideWidth >= hudWidth + 18
+            ? new Vector2(_clip.GetRect().End.X + 9, _clip.Position.Y + 9)
+            : _clip.Position + new Vector2(9, 9);
+    }
+
+    internal void Present()
+    {
+        var snapshot = Snapshot;
+        _arena.Present(snapshot);
+        if (!_hud.Visible)
+            return;
+        var ship = snapshot.Ships[0];
+        var phase = ship.Phase switch
+        {
+            ShipFlightPhase.WaitingToLaunch => "Waiting to launch (fire)",
+            ShipFlightPhase.Launching => "Launching",
+            _ => "Active flight"
+        };
+        _diagnostics.Text =
+            $"FLIGHT  /  {(_classic ? "Classic" : "Modern")}\n" +
+            $"Tick {snapshot.Tick}  |  {Engine.PhysicsTicksPerSecond} Hz\n" +
+            $"{Engine.GetFramesPerSecond():F0} FPS  |  {_window.Size.X} x {_window.Size.Y}\n" +
+            $"Arena {ArenaRules.Legacy.Width} x {ArenaRules.Legacy.Height}\n" +
+            $"Ships {snapshot.Geometry.Width:0} x {snapshot.Geometry.Height:0} ({snapshot.Geometry.Scale:P0})\n" +
+            $"{(_launchMode == LaunchMode.Automatic ? "Auto launch: all" : "Manual: P1-P4  |  Auto: P5-P6")}\n\n" +
+            $"P1  {ship.X:F1}, {ship.Y:F1}\n" +
+            $"{ship.HeadingDegrees:F1} deg  |  {ship.SpeedUnitsPerSecond:F1} u/s\n" +
+            $"{phase}\n\n" +
+            "F2 view   F3 HUD\nF4 size + restart   F5 restart\nF6 launch mode   F11 fullscreen";
+    }
+
+    public override void _Draw()
+    {
+        DrawRect(new Rect2(Vector2.Zero, Size), _classic ? Colors.Black : new Color("#131e2c"));
+        if (_classic || _clip is null)
+            return;
+
+        var colour = new Color("#2a4157");
+        for (var y = 32; y < Size.Y; y += 48)
+        {
+            DrawLine(new Vector2(0, y), new Vector2(_clip.Position.X, y), colour);
+            DrawLine(new Vector2(_clip.GetRect().End.X, y), new Vector2(Size.X, y), colour);
+        }
+        DrawRect(new Rect2(_clip.Position, _clip.Size).Grow(2), colour, false, 2);
     }
 }

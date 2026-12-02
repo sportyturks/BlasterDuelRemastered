@@ -1,6 +1,6 @@
 # Testing strategy
 
-**Status:** Approved Phase 1E plan. M1 and M2 are accepted; see the [M2 validation results](migration-roadmap.md#m2-validation). M3 is next, pending developer authorization.
+**Status:** M1–M3 are accepted. [M3 validation](migration-roadmap.md#m3-validation-and-controls) passed all 58 xUnit tests and both Godot smoke scenarios (361 callbacks each). Physical-controller and real-display checks remain outstanding.
 
 ## Milestone gates
 
@@ -12,7 +12,13 @@ dotnet test BlasterDuelRemastered.sln --no-build
 godot --headless --path src/BlasterDuelRemastered.Godot --quit-after 60 res://main.tscn
 ```
 
-`--quit-after 60` is not a 60-physics-step assertion. Starting at M3, add a headless integration scene or mode that submits a known command sequence for a specified number of physics callbacks and fails on a step-count, event, or state mismatch. Use a real window and physical controllers for layout, fullscreen, input and platform checks that headless mode cannot cover. Record the manual acceptance result and first divergence on any failed replay.
+`--quit-after 60` is not a 60-physics-step assertion. Run the M3 counted-step scenario separately:
+
+```sh
+godot --headless --path src/BlasterDuelRemastered.Godot res://main.tscn -- --flight-smoke
+```
+
+It exits after 361 consecutive callbacks (two remastered traces and one legacy-geometry restart step) or reports the first mismatch and exits nonzero. Add `--max-fps 30` before `--path` to repeat with a render cap below the physics rate. The scenario exercises the production fit code with synthetic sizes; use a real window and physical controllers for visual clipping, fullscreen, input and platform checks that headless mode cannot cover.
 
 ## Regression contracts
 

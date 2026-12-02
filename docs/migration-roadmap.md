@@ -1,6 +1,6 @@
 # Migration roadmap
 
-**Status:** M1 accepted and merged (`3222477`). **M2 is accepted. M3 is next, pending developer authorization.**
+**Status:** M1–M3 are accepted. **M4 is pending implementation and requires separate developer authorization.** Outstanding M3 physical-controller and real-display checks are listed below.
 
 The first playable build is **M3 local flight**. It does not depend on weapons, AI, or league completion. Follow the [target architecture](target-architecture.md), the [gameplay specification](gameplay-specification.md), and the [behaviour register](legacy-behavior-register.md). File names below are proposed.
 
@@ -8,7 +8,7 @@ The first playable build is **M3 local flight**. It does not depend on weapons, 
 |---|---|---|
 | **M1 — Core foundations** / authorized | Implemented immutable `ArenaRules`, fixed `SimulationTiming`, `PlayerCommand` and `TickInput`, and an inert `RoundSimulation` with `RoundSnapshot`. External commands occupy human-capable slots 0–3; the arena retains all six ship spawn positions. | Exact step count, slot order, independent flags, snapshot isolation and repeatable tick traces passed. See [M1 validation](#m1-validation). No gameplay RNG or saved replay format. |
 | **M2 — Ship flight** / accepted | Implemented `ShipState`, `ShipFlight`, and isolated `ShipSnapshot` values. Six ships spawn and advance using ordered flight commands, the approved 60 Hz launch conversion, and pre-movement wrap and crash checks. | 49 tests passed, including all 31 M1 cases. The developer accepted the [measured launch differences](simulation-timing.md#m2-launch-comparison); retain the implementation unchanged. See [M2 validation](#m2-validation). |
-| **M3 — Playable local flight** / M2 | Godot `RoundHost.cs`, `LocalInput.cs`, `ArenaView.cs`, and a placeholder flight/smoke scene. Provide basic keyboard and gamepad input for all four human-capable slots, including mixed local devices. Keep routing outside Core and defer advanced controller features. Add Modern/Classic layout and a restart path. AI behaviour lands in M5. | Fly, wrap, crash and restart with keyboard and pads; verify simultaneous slot input does not cross-route. Identical mapped commands must produce the same per-tick output regardless of device source, render cadence or display mode. Verify clipping and resize/fullscreen without recreating the round. |
+| **M3 — Playable local flight** / accepted | `main.tscn` uses `Main.cs` as the round host with `LocalInput.cs` and `ArenaView.cs`. It renders all six ships from Core snapshots and provides Modern/Classic presentation, diagnostics, and restart. `FlightSmoke.cs` checks the same scene with scripted commands. | All 58 xUnit tests and both 361-callback Godot smoke scenarios passed. See [M3 validation and controls](#m3-validation-and-controls) for the outstanding manual checks. |
 | **M4 — Weapons and damage** / M2–M3 | Core `ProjectileState.cs`, `RoundCombat.cs`; Tests `CombatOrderTests.cs`. Add two stable weapon slots per ship, firing, expiry, inclusive AABBs, damage, respawn and explosion busy state. See [weapons and collision](gameplay-specification.md#weapons-and-collision) and `weapon.cpp:31–67`. | Land hits in a local placeholder setup. Verify both slots, order, cooldown mapping, first-use versus reused bounds, ground handling and shots persisting after owner death. Exit with ordered traces and separate approval records for changed outcomes. |
 | **M5 — Six-ship combat** / M4 | Core `EnemyAi.cs`, `RandomSource.cs` as needed; Tests `AiOrderTests.cs`, `SharedRandomTests.cs`. Fill unused human-capable slots and both permanent AI slots. Reuse gameplay intent values without moving AI ahead of collisions. See [AI spec](gameplay-specification.md#enemy-ai) and `EnemyAI.cpp:63–301`. | Play against AI in a six-ship match. Verify slot identity, sequential observations, next-step turns, rollover, fallback short-circuiting and shared draw order with scripted randomness. Exit with repeatable mixed human/AI combat. |
 | **M6 — Round and league** / M5 | Core `MatchSession.cs`, `RoundOutcome.cs`; Tests `RoundOutcomeTests.cs`, `LeagueTests.cs`. Implement scoring, end wait, flyout and exactly-once awards per [round and league rules](gameplay-specification.md#round-and-league). | Complete a placeholder league. Compare same-step scoring, route precedence, flyout and stable ties; repeated result reads must not award. Verify a new round identity on `Next` without resetting league standings. |
@@ -50,4 +50,37 @@ No architecture deviation. The M1 snapshot contained only round identity, step n
 
 The solution build passed with **0 warnings and 0 errors**. xUnit passed **49 tests** (31 M1, 18 M2; 0 failed or skipped). Godot 4.7.2 .NET initialized `res://main.tscn` and exited successfully; this was a scaffold smoke, not an interactive or display-resolution test.
 
-The flight API is ready for the M3 adapter once M3 is authorized. `RoundSnapshot.Ships` exposes six isolated, stable slot-ordered views. Source ordering, numeric conventions and the approved 400 units/s and 400 degrees/s rates are retained. The [flight trace](simulation-timing.md#m2-flight-trace) shows launch, steering, cruise, wrapping and reset. Explosion-gated penalties, banking cadence, and other later-milestone rules remain out of scope.
+`RoundSnapshot.Ships` exposes six isolated, stable slot-ordered views. Source ordering, numeric conventions and the approved 400 units/s and 400 degrees/s rates are retained. The [flight trace](simulation-timing.md#m2-flight-trace) shows launch, steering, cruise, wrapping and reset. Explosion-gated penalties, banking cadence, and other later-milestone rules remain out of scope.
+
+## M3 validation and controls
+
+From the repository root, build and launch with Godot .NET:
+
+```sh
+dotnet build BlasterDuelRemastered.sln
+godot --path src/BlasterDuelRemastered.Godot res://main.tscn
+```
+
+| Slot | Turn left | Turn right | Launch / fire intent |
+|---|---|---|---|
+| P1 | Left arrow | Right arrow | Up arrow |
+| P2 | A | D | W |
+| P3 | G | J | Y |
+| P4 | P | L | M |
+
+Keyboard bindings use physical QWERTY positions. A gamepad uses D-pad Left/Right or left stick X (deadzone 0.35), with its south button to launch in manual mode. Connected pads fill the first free slot in connection/enumeration order, one device per slot. Keyboard and pad input can be combined in a slot. Disconnect clears that pad; focus loss clears all held input without pausing. F2 toggles Modern/Classic, F3 toggles the HUD, F4 switches ship geometry and restarts, F5 restarts, F6 switches launch mode and restarts, and F11 toggles fullscreen. Restarts take effect on the next physics callback.
+
+`project.godot` explicitly sets the 60 Hz physics rate, `main.tscn` as the startup scene, and a 1280 × 800 Canvas Items layout baseline with a 1120 × 700 initial window. The existing `expand` stretch aspect is unchanged. The presentation fits and clips the 1024 × 768 arena in canvas space, moves the HUD into spare space when it fits, and shows black bars in Classic. The host checks Godot's tick rate at startup. The accepted Core acceleration is unchanged. Direct snapshot rendering is in use; interpolation, AI and firing are deferred.
+
+**Accepted M3 baseline:** Manual launch remains the prototype default for P1–P4; P5–P6 always auto-launch without AI. In legacy automatic mode all six launch automatically. Core defaults to the 36 × 27 remastered geometry (60%) and offers the 60 × 45 legacy option (100%) via F4 and round restart in either presentation. The size preset is fixed for the round and controls visuals and stored ship bounds. Modern and Classic remain views of the same Core state. See the [geometry and spawn alignment notes](gameplay-specification.md#m3-prototype-refinements) for M4 validation.
+
+| Check | Result |
+|---|---|
+| Solution build and xUnit | Passed: 0 warnings, 0 errors; all 58 Core tests passed (49 existing, 6 manual-launch and 3 geometry cases). |
+| Godot startup | Headless startup passed. An automated Linux OpenGL Compatibility window startup at requested 1280 × 720 also passed; no interactive acceptance was performed. |
+| Counted physics smoke | Passed at default and with `--max-fps 30`: 361 consecutive callbacks per invocation, two matching 180-tick remastered traces with exact agreement with standalone Core, followed by a legacy-geometry restart. Presentation/observation did not advance play. |
+| Input and presentation invariance | Synthetic keyboard and gamepad routing, held-state clearing, and stable ship order passed. Both modes passed uniform fit, coordinate transform, and clipping configuration checks at representative HD through 4K, 800p, ultrawide and narrow canvas sizes. Switching modes and fit sizes did not change the preset or the tick outcomes. These are geometry/configuration checks, not visual pixel or physical-display tests. |
+
+**Final M3 verification:** Re-ran the full solution build, all 58 xUnit tests, and both counted Godot runs (default and 30 FPS cap). Unit fixtures cover preset dimensions and stored bounds, identical spawn/flight across presets, manual launch/respawn, held-fire protection, snapshot isolation and repeatability. Code inspection confirmed the draw transform maps the scaled local pivot back to `(x+30,y+26)` for any heading. Stored AABBs remain unrotated by design; this is not pixel-level validation.
+
+**Pending manual checks:** Use F4 to compare actual hull/pivot alignment and clipping in both presets, including waiting at spawn and respawn. Exercise live controls, physical gamepads, focus/disconnect, resize/fullscreen, and check HUD placement, frame pacing and responsiveness at 720p, 800p, 1080p, 1440p, 4K and ultrawide. The [M4 combat design](combat-design.md) is a proposal only.

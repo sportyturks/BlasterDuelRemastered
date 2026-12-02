@@ -39,6 +39,15 @@ internal static class ShipFlight
         if (ArenaRules.IsBoundaryCrash(ship.Y, ship.IsActive))
         {
             ship.ResetForLaunch();
+            if (ship.WaitingToLaunch)
+            {
+                ship.RefreshBounds();
+            }
+        }
+
+        if (ship.WaitingToLaunch)
+        {
+            return;
         }
 
         if (!ship.IsActive)
