@@ -15,7 +15,8 @@ Phase 1C separates source-confirmed behaviour from approved remaster decisions a
 
 | Decision | Boundary |
 |---|---|
-| Fixed 60 Hz, independent of rendering | Godot schedules steps in physics processing; Core remains engine-independent. Linear speed and rotation conversions are approved. Nonlinear launch conversion is an **initial candidate**, pending regression testing. No second gameplay frequency solely for cosmetics. |
+| Fixed 60 Hz, independent of rendering | Godot schedules steps in physics processing; Core remains engine-independent. Linear speed and rotation conversions are approved. No second gameplay frequency solely for cosmetics. |
+| Nonlinear launch conversion | **Approved at M2 review.** Retain the current recurrence, overshoot, clamp on the update after crossing, and activation timing and displacement. Compared with the nominal 15 ms reference, fresh launch activates 15 ms later, respawn activates 13.333 ms later, and both travel about 5.817 logical units farther before activation. See the [M2 launch comparison](simulation-timing.md#m2-launch-comparison). |
 | Read-only rendering | Commit selection outside rendering and supply explicit input to Core. Approved: remove render-time gameplay mutation. Not yet approved: change which pilot selections are accepted on a particular user action. |
 | Separate session and round | Core owns round outcome and league awards. Award each eligible pilot exactly once per completed round; result screens report, never award. |
 | Simple ownership and deterministic fixtures | Do not port leaks or uninitialized data. Use explicit lifetimes, deterministic inputs and controlled random streams. No ECS, dependency injection container, unnecessary multithreading, or native C++ extensions. |

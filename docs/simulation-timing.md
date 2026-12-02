@@ -6,7 +6,7 @@
 
 The original requested `ΔL = 0.015 s` per Win32 timer update. All legacy durations and rates below are nominal; actual delivery and frame cadence are unmeasured. Use `r = ΔR / ΔL = 10/9` to convert a constant velocity expressed per legacy update, not as a universal multiplier. (`UC/UC_main.cpp:131–136,209–234,345–348`; references below are relative to `.legacy-reference/Assignment4/`.)
 
-**Approved:** fixed 60 Hz, nominal linear speed and rotation conversions, and rendering independence. **Initial candidate:** nonlinear launch conversion, subject to regression testing. Other deadline, visual, and random-trial mappings below are proposals, not blanket approval for gameplay changes. For minimum waits, propose the first step at or after the deadline, `ceil(N × ΔL / ΔR) = ceil(9N/10)`. For repeated events map absolute deadlines from a phase origin rather than rounding each interval in isolation. Keep predicate placement and ordering; a deadline reached during movement does not authorize an earlier action before movement.
+**Approved:** fixed 60 Hz, nominal linear speed and rotation conversions, rendering independence, and the nonlinear launch conversion accepted at M2 review. Other deadline, visual, and random-trial mappings below are proposals, not blanket approval for gameplay changes. For minimum waits, propose the first step at or after the deadline, `ceil(N × ΔL / ΔR) = ceil(9N/10)`. For repeated events map absolute deadlines from a phase origin rather than rounding each interval in isolation. Keep predicate placement and ordering; a deadline reached during movement does not authorize an earlier action before movement.
 
 ## Movement and fire
 
@@ -14,7 +14,7 @@ The original requested `ΔL = 0.015 s` per Win32 timer update. All legacy durati
 |---|---|---|
 | Rotation (`888888.cpp:732–755`) | 6°/update = **400°/s**; turn before moving. | **Approved:** `±20/3°` per update, preserving left priority. Assert 400° after 60 held steps within float tolerance. Check curved paths separately: equal-time headings do not guarantee identical paths or AI integer-angle decisions. |
 | Linear displacement (`Rebel_Ship.cpp:176–212`; `weapon.cpp:41–67`; `888888.cpp:650–679,972–992`) | Ship cruise **6** units/update = **400 units/s**; projectile **15** = **1,000 units/s**; end slowdown **0.5** = **33⅓ units/s**. Flyout rate computes an integer score quotient first. | **Approved:** **20/3**, **50/3**, and **5/9** units/step respectively, or equivalent per-second rates times `ΔR`. Compute the legacy flyout quotient before converting. Scale no coordinate threshold or box. Compare equal-time straight travel and characterize wrap, crash, and hit differences around boundaries. |
-| Nonlinear launch (`Rebel_Ship.cpp:75–114,176–195`) | In units per legacy update, `v′ = a v + b`, `a = 1.03`, `b = 0.0206`. From zero the 77th growth update gives about **6.000039**, crossing 6 after nominal **1.155 s of growth**. A fresh launch has a separate zero-speed update; activation/clamp occurs on the update after crossing. | **Candidate:** `aR = a^r ≈ 1.0333884`, `bR = b(aR−1)/(a−1) ≈ 0.0229267`. Keep `v` in legacy speed units for the recurrence and multiply only its contribution to displacement by `r`; keep its threshold at 6. Growth step **70** crosses at about **6.15555**, followed by activation/clamp on the next update. Map fresh startup to one 60 Hz step; respawn skips it normally. Assert speed, activation step, and position. Overshoot and discrete integration change distance: compare traces, rather than silently clamping early or changing the integrator. |
+| Nonlinear launch (`Rebel_Ship.cpp:75–114,176–195`) | In units per legacy update, `v′ = a v + b`, `a = 1.03`, `b = 0.0206`. From zero the 77th growth update gives about **6.000039**, crossing 6 after nominal **1.155 s of growth**. A fresh launch has a separate zero-speed update; activation/clamp occurs on the update after crossing. | **Approved at M2:** `aR = a^r ≈ 1.0333884`, `bR = b(aR−1)/(a−1) ≈ 0.0229267`. Keep `v` in legacy speed units for the recurrence and multiply only its contribution to displacement by `r`; keep its threshold at 6. Growth step **70** crosses at about **6.15555**, followed by activation/clamp on the next update. Fresh startup uses one 60 Hz step; respawn normally skips it. Preserve the implemented overshoot, clamp ordering, activation timing, and launch displacement as regression expectations. |
 | Cooldown and lifetime (`weapon.h:21`; `weapon.cpp:31–67`; `Rebel_Ship.cpp:128–170,197–213`; `888888.cpp:844–908`) | Slot 1 threshold: **20 successful projectile moves = 300 ms**. An idle predecessor bypasses the gate. There is no slot 0 global cooldown, and expiry is spatial. | Propose **18 successful moves**, preserving reset, increment, and gate ordering. Test 17/18 eligibility, bypass and held fire; do not age an unmoved or reset shot. The larger displacement can change expiry by a step or skip overlap. Test collision before ordinary retirement after an edge crossing. |
 
 ## AI, animation, and match clocks
@@ -33,3 +33,32 @@ The original requested `ΔL = 0.015 s` per Win32 timer update. All legacy durati
 Keep the legacy radians constant, float operation order where practical, truncation toward zero, inclusive integer AABBs and sequential AI observations as initial reference semantics. Different 60 Hz sample positions can alter crossings, overlaps, and aim thresholds even with exact average speed. Compare traces at equivalent elapsed times and at event boundaries, not at equal tick counts. Do not adopt swept collision, extra combat substeps, `atan2`, or Godot physics as silent parity fixes.
 
 Use separate xUnit categories for source characterization and 60 Hz conversions. Replay deterministic inputs with controlled random streams and compare state and outcome under different read/render cadences. Verify rates, deadlines, float tolerances, rounding and any approved deviations. Record differences in the [behaviour register](legacy-behavior-register.md); real Win32 timing and exact legacy RNG parity remain unverified.
+
+## M2 launch comparison
+
+`LegacyLaunchReference` models the requested 15 ms interval with the source recurrence and float storage. It is not a recorded legacy execution. `FlightTests` compares growth at equal nominal growth times (10 legacy steps vs. 9 steps at 60 Hz per 150 ms), and models respawn by letting the flight code perform a boundary crash. The crash tick counts as the first respawn update.
+
+| Metric | Nominal legacy | Approved M2 60 Hz conversion | 60 Hz minus legacy |
+|---|---:|---:|---:|
+| Fresh activation | Tick 79, 1.185 s | Tick 72, 1.200 s | +15.000 ms (+1.266%) |
+| Respawn activation | Tick 78, 1.170 s | Tick 71, 1.183333 s | +13.333 ms (+1.140%) |
+| First growth speed (legacy units) | 0.020600 | 0.022927 | +0.002327 (+11.295%); unequal step durations |
+| Peak speed immediately before clamping (legacy units) | 6.000039 | 6.155549 | +0.155510 (+2.592%) |
+| Distance to activation (both cases) | 159.128113 | 164.945190 | +5.817078 (+3.656%) |
+| Slot 0 anchor at activation | (69.999390, 590.871887) | (69.999367, 585.054810) | (−0.000023, −5.817078) |
+
+Both use threshold 6 and clamp on the update **after** crossing. The overshoot above threshold is about 0.000039 legacy speed units versus 0.155549 at 60 Hz. The same-time growth comparison passes at the sampled checkpoints, but discrete integration and activation differ. The developer accepted these measured differences at M2 review; retain the implementation unchanged. See the [approved modernizations](legacy-behavior-register.md#2-approved-modernizations).
+
+## M2 flight trace
+
+Slot 0 starts at `(70, 750)`, heading `270°`. Speeds below are logical units per second; wrap and crash are separate seeded Core fixtures.
+
+| Step | Anchor after movement | Heading | Speed / phase |
+|---|---|---:|---|
+| Round tick 1 | (70.00000, 750.00000) | 270° | 0, launch initialization |
+| Round tick 2 | (70.00000, 749.97455) | 270° | 1.52845, launching |
+| Round tick 71 | (69.99939, 591.72150) | 270° | 410.36993, still launching |
+| Round tick 72 | (69.99937, 585.05481) | 270° | 400, active |
+| Round tick 73, left held | (69.22539, 578.43323) | 263.33334° | 400, active |
+| Wrap from `(1049, 200)` | X: 1049 → 1055.66663 → −33.33333 | 0° | 400; wraps before movement on the second step |
+| Crash from `(100, 660)` | Y: 660 → 666.66669 → 749.97455 | 90° → 270° | Active on the first step; reset and first growth on the second |

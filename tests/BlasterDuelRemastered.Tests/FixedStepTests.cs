@@ -22,7 +22,8 @@ public class FixedStepTests
     {
         var round = new RoundSimulation(17);
 
-        Assert.Equal(new RoundSnapshot(17, 0, default), round.Snapshot);
+        Assert.Equal((17L, 0L, default(TickInput)),
+            (round.Snapshot.RoundId, round.Snapshot.Tick, round.Snapshot.Input));
     }
 
     [Fact]
@@ -69,8 +70,9 @@ public class FixedStepTests
 
         round.Step(default);
 
-        Assert.Equal(new RoundSnapshot(17, 1, MixedInput), first);
-        Assert.Equal(new RoundSnapshot(17, 2, default), round.Snapshot);
+        Assert.Equal((17L, 1L, MixedInput), (first.RoundId, first.Tick, first.Input));
+        Assert.Equal((17L, 2L, default(TickInput)),
+            (round.Snapshot.RoundId, round.Snapshot.Tick, round.Snapshot.Input));
     }
 
     [Fact]
@@ -100,7 +102,14 @@ public class FixedStepTests
 
         var trace = ReplayFixture.Run(17, inputs);
 
-        Assert.Equal(expected, trace);
-        Assert.Equal(trace, ReplayFixture.Run(17, inputs));
+        Assert.Equal(expected.Select(s => (s.RoundId, s.Tick, s.Input)),
+            trace.Select(s => (s.RoundId, s.Tick, s.Input)));
+        var replay = ReplayFixture.Run(17, inputs);
+        for (var i = 0; i < trace.Length; i++)
+        {
+            Assert.Equal((trace[i].RoundId, trace[i].Tick, trace[i].Input),
+                (replay[i].RoundId, replay[i].Tick, replay[i].Input));
+            Assert.Equal<ShipSnapshot>(trace[i].Ships, replay[i].Ships);
+        }
     }
 }

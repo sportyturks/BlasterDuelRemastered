@@ -1,13 +1,13 @@
 # Migration roadmap
 
-**Status:** Approved in Phase 1E. **M1 is implemented and validated; final developer acceptance is pending. M2 has not started.**
+**Status:** M1 accepted and merged (`3222477`). **M2 is accepted. M3 is next, pending developer authorization.**
 
 The first playable build is **M3 local flight**. It does not depend on weapons, AI, or league completion. Follow the [target architecture](target-architecture.md), the [gameplay specification](gameplay-specification.md), and the [behaviour register](legacy-behavior-register.md). File names below are proposed.
 
 | Milestone / prerequisite | Work and proposed files | Regression and review gate |
 |---|---|---|
 | **M1 — Core foundations** / authorized | Implemented immutable `ArenaRules`, fixed `SimulationTiming`, `PlayerCommand` and `TickInput`, and an inert `RoundSimulation` with `RoundSnapshot`. External commands occupy human-capable slots 0–3; the arena retains all six ship spawn positions. | Exact step count, slot order, independent flags, snapshot isolation and repeatable tick traces passed. See [M1 validation](#m1-validation). No gameplay RNG or saved replay format. |
-| **M2 — Ship flight** / M1 | Core `ShipState.cs`, `ShipFlight.cs`; Tests `FlightTests.cs`. Implement spawn, launch candidate, steering, cruise, wrap and boundary reset per [flight spec](gameplay-specification.md#players-ships-and-flight) and `Rebel_Ship.cpp:75–114,176–212`. | Review a flight trace for spawn, left priority, strict wrap/crash thresholds, launch overshoot and activation. Exit when nominal rates pass and candidate deviations are recorded, not silently clamped away. |
+| **M2 — Ship flight** / accepted | Implemented `ShipState`, `ShipFlight`, and isolated `ShipSnapshot` values. Six ships spawn and advance using ordered flight commands, the approved 60 Hz launch conversion, and pre-movement wrap and crash checks. | 49 tests passed, including all 31 M1 cases. The developer accepted the [measured launch differences](simulation-timing.md#m2-launch-comparison); retain the implementation unchanged. See [M2 validation](#m2-validation). |
 | **M3 — Playable local flight** / M2 | Godot `RoundHost.cs`, `LocalInput.cs`, `ArenaView.cs`, and a placeholder flight/smoke scene. Provide basic keyboard and gamepad input for all four human-capable slots, including mixed local devices. Keep routing outside Core and defer advanced controller features. Add Modern/Classic layout and a restart path. AI behaviour lands in M5. | Fly, wrap, crash and restart with keyboard and pads; verify simultaneous slot input does not cross-route. Identical mapped commands must produce the same per-tick output regardless of device source, render cadence or display mode. Verify clipping and resize/fullscreen without recreating the round. |
 | **M4 — Weapons and damage** / M2–M3 | Core `ProjectileState.cs`, `RoundCombat.cs`; Tests `CombatOrderTests.cs`. Add two stable weapon slots per ship, firing, expiry, inclusive AABBs, damage, respawn and explosion busy state. See [weapons and collision](gameplay-specification.md#weapons-and-collision) and `weapon.cpp:31–67`. | Land hits in a local placeholder setup. Verify both slots, order, cooldown mapping, first-use versus reused bounds, ground handling and shots persisting after owner death. Exit with ordered traces and separate approval records for changed outcomes. |
 | **M5 — Six-ship combat** / M4 | Core `EnemyAi.cs`, `RandomSource.cs` as needed; Tests `AiOrderTests.cs`, `SharedRandomTests.cs`. Fill unused human-capable slots and both permanent AI slots. Reuse gameplay intent values without moving AI ahead of collisions. See [AI spec](gameplay-specification.md#enemy-ai) and `EnemyAI.cpp:63–301`. | Play against AI in a six-ship match. Verify slot identity, sequential observations, next-step turns, rollover, fallback short-circuiting and shared draw order with scripted randomness. Exit with repeatable mixed human/AI combat. |
@@ -24,8 +24,7 @@ Apply the [testing strategy](testing-strategy.md#milestone-gates) at each milest
 
 | When | Review before closing the milestone |
 |---|---|
-| After M1 | Final developer acceptance is pending. No timing, RNG, asset, or platform-export decision was required for the inert shell. |
-| M2–M3 | Compare the launch candidate's overshoot, travel and activation. Validate device routing and focus/device-loss clearing without silently adopting automatic pause. Verify clipping and avoid double-applying the window transform. |
+| M3 | Validate device routing and focus/device-loss clearing without silently adopting automatic pause. Verify clipping and avoid double-applying the window transform. |
 | M4–M5 | Resolve first-use bounds, cooldown, AI cadence, finite aim fallback and shared draw order against fixtures. Do not merge defined stale bounds, ground handling or shot persistence into unrelated cleanup. |
 | M6–M7 | Review end-wait conversion and same-tick winner/route distinctions. Establish explicit selection commit timing without introducing a ready gate or changing Back/Start behaviour without approval. |
 | M8 | Record observed timer delivery, focus/key repeat, RNG and edge-case behaviour where a reference run is possible; separate runtime evidence from source-derived expectations. |
@@ -45,4 +44,10 @@ After authorization, define the legacy arena, source-neutral slot commands, and 
 | `dotnet test BlasterDuelRemastered.sln --no-build` | 31 passed, 0 failed, 0 skipped. The in-memory replay verifies the initial snapshot and every submitted step. |
 | Godot .NET headless smoke | Godot 4.7.2 initialized `res://main.tscn` and exited successfully. Scaffold startup only; no gameplay or physics-step verification. |
 
-No architecture deviation. The M1 snapshot contains only round identity, step number and the last submitted input; richer presentation state and events are deferred until needed. For M2, the approved nominal linear and rotation conversions stand, while the nonlinear launch conversion remains a candidate: compare growth, displacement, overshoot and activation against the [timing specification](simulation-timing.md#movement-and-fire). Do not start M2 without authorization.
+No architecture deviation. The M1 snapshot contained only round identity, step number and the last submitted input.
+
+## M2 validation
+
+The solution build passed with **0 warnings and 0 errors**. xUnit passed **49 tests** (31 M1, 18 M2; 0 failed or skipped). Godot 4.7.2 .NET initialized `res://main.tscn` and exited successfully; this was a scaffold smoke, not an interactive or display-resolution test.
+
+The flight API is ready for the M3 adapter once M3 is authorized. `RoundSnapshot.Ships` exposes six isolated, stable slot-ordered views. Source ordering, numeric conventions and the approved 400 units/s and 400 degrees/s rates are retained. The [flight trace](simulation-timing.md#m2-flight-trace) shows launch, steering, cruise, wrapping and reset. Explosion-gated penalties, banking cadence, and other later-milestone rules remain out of scope.

@@ -54,6 +54,5 @@ godot --headless \
 
 ## Current phase
 
-Phase 1E is approved. [M1](../docs/migration-roadmap.md#m1-validation)
-is implemented and validated, pending final developer acceptance.
-Do not begin M2 until explicitly authorized.
+Phase 1E, M1 and [M2](../docs/migration-roadmap.md#m2-validation) are accepted.
+M3 is next; do not begin until explicitly authorized.

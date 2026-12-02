@@ -1,6 +1,6 @@
 # Testing strategy
 
-**Status:** Approved Phase 1E plan. [M1 validation results](migration-roadmap.md#m1-validation) are recorded; final developer acceptance is pending.
+**Status:** Approved Phase 1E plan. M1 and M2 are accepted; see the [M2 validation results](migration-roadmap.md#m2-validation). M3 is next, pending developer authorization.
 
 ## Milestone gates
 
