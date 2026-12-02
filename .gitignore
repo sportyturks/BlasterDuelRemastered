@@ -1,0 +1,36 @@
+
+# Godot generated files
+.godot/
+.import/
+export.cfg
+export_credentials.cfg
+
+# .NET build artifacts
+[Bb]in/
+[Oo]bj/
+TestResults/
+*.user
+*.suo
+*.userprefs
+
+# JetBrains Rider
+.idea/
+*.DotSettings.user
+
+# VS Code local settings
+.vscode/
+
+# Operating systems
+.DS_Store
+Thumbs.db
+
+# Exported game builds
+/builds/
+/exports/
+/artifacts/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
