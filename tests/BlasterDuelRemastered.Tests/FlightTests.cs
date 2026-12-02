@@ -17,7 +17,8 @@ public class FlightTests(ITestOutputHelper output)
         Assert.Equal(spawnX.Length, initial.Count);
         for (var slot = 0; slot < initial.Count; slot++)
         {
-            Assert.Equal(new(slot, spawnX[slot], 750, 270, 0, 100, ShipFlightPhase.Launching, false), initial[slot]);
+            Assert.Equal(new ShipSnapshot(slot, spawnX[slot], 750, 270, 0, 100, ShipFlightPhase.Launching, false),
+                initial[slot] with { Bounds = default });
         }
 
         for (var tick = 0; tick < 72; tick++)

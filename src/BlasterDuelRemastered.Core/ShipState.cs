@@ -5,6 +5,7 @@ internal sealed class ShipState
     internal ShipState(int slot, bool manualLaunch = false, ShipGeometry? geometry = null)
     {
         Slot = slot;
+        Projectiles = [new(new(slot, 0)), new(new(slot, 1))];
         ManualLaunch = manualLaunch;
         Geometry = geometry ?? ShipGeometry.Remastered;
         ResetForLaunch();
@@ -12,10 +13,12 @@ internal sealed class ShipState
     }
 
     internal int Slot { get; }
+    internal ProjectileState[] Projectiles { get; }
     internal bool ManualLaunch { get; }
     private ShipGeometry Geometry { get; }
     internal bool WaitingToLaunch { get; private set; }
     internal bool FireRequested { get; set; }
+    internal bool FireArmed { get; set; }
     internal float X { get; set; }
     internal float Y { get; set; }
     internal float Heading { get; set; }
@@ -25,7 +28,8 @@ internal sealed class ShipState
     internal bool LaunchInitialized { get; set; }
     internal bool TurnLeft { get; set; }
     internal bool TurnRight { get; set; }
-    internal ShipBounds Bounds { get; private set; }
+    internal int BankFrame { get; set; }
+    internal CollisionBounds Bounds { get; private set; }
 
     internal void ResetForLaunch()
     {
@@ -37,7 +41,9 @@ internal sealed class ShipState
         IsActive = false;
         WaitingToLaunch = ManualLaunch;
         FireRequested = false;
+        FireArmed = false;
         TurnLeft = TurnRight = false;
+        BankFrame = ShipBanking.Neutral;
         // A reset preserves launch initialization, unlike a newly constructed ship.
     }
 
@@ -48,7 +54,6 @@ internal sealed class ShipState
     internal ShipSnapshot Capture() => new(
         Slot, X, Y, Heading, ShipFlight.ToUnitsPerSecond(LegacySpeed), Energy,
         WaitingToLaunch ? ShipFlightPhase.WaitingToLaunch :
-        IsActive ? ShipFlightPhase.Active : ShipFlightPhase.Launching, FireRequested);
+        IsActive ? ShipFlightPhase.Active : ShipFlightPhase.Launching, FireRequested)
+        { Bounds = Bounds, BankFrame = BankFrame };
 }
-
-internal readonly record struct ShipBounds(int Left, int Top, int Right, int Bottom);

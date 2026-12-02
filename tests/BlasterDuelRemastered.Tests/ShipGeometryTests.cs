@@ -19,7 +19,7 @@ public class ShipGeometryTests
 
         var ship = new ShipState(0, geometry: geometry) { X = 100, Y = 200 };
         ship.RefreshBounds();
-        Assert.Equal(new ShipBounds(left, top, right, bottom), ship.Bounds);
+        Assert.Equal(new CollisionBounds(left, top, right, bottom), ship.Bounds);
     }
 
     [Fact]
@@ -29,12 +29,18 @@ public class ShipGeometryTests
         var legacy = new RoundSimulation(1, LaunchMode.ManualForHumanSlots, geometry: ShipGeometry.Legacy);
         Assert.Same(ShipGeometry.Remastered, remastered.Snapshot.Geometry);
         Assert.Same(ShipGeometry.Legacy, legacy.Snapshot.Geometry);
-        Assert.Equal<ShipSnapshot>(legacy.Snapshot.Ships, remastered.Snapshot.Ships);
+        Assert.Equal(legacy.Snapshot.Ships.Select(WithoutBounds), remastered.Snapshot.Ships.Select(WithoutBounds));
 
         for (var tick = 0; tick < 240; tick++)
         {
             var input = new TickInput(new(tick > 80, false, tick % 31 > 5), default, default, default);
-            Assert.Equal<ShipSnapshot>(legacy.Step(input).Ships, remastered.Step(input).Ships);
+            // Flight comparison has no weapon input after activating.
+            if (tick >= 72)
+                input = input with { Slot0 = input.Slot0 with { Fire = false } };
+            Assert.Equal(legacy.Step(input).Ships.Select(WithoutBounds), remastered.Step(input).Ships.Select(WithoutBounds));
         }
+
     }
+
+    private static ShipSnapshot WithoutBounds(ShipSnapshot ship) => ship with { Bounds = default };
 }

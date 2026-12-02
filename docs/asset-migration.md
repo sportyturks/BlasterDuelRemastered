@@ -73,3 +73,43 @@ src/BlasterDuelRemastered.Godot/assets/
 Only cleared runtime derivatives and import settings belong here. The Godot adapter maps ship IDs and gameplay events to resources; Core has no asset paths or Godot dependencies.
 
 **Open:** Asset lineage and licensing, legacy filtering and colour-key edges, pivot/crop/baseline fidelity, music loops and voice overlap still need evidence. Measure texture memory, fill rate, frame time and audio memory on target desktop and handheld hardware before selecting runtime atlas sizes or quality tiers. Compare both modes at the target resolutions and replay identical tick inputs and controlled RNG across display changes to confirm identical Core outcomes. No runtime or performance claims were validated in Phase 1D.
+
+## M4.5A HD banking proof of concept
+
+From the repository root, using the existing Python, Pillow and NumPy:
+
+```sh
+dotnet build BlasterDuelRemastered.sln
+preview_dir="$(mktemp -d)"
+python tools/ship_atlas.py --output "$preview_dir"
+godot --path src/BlasterDuelRemastered.Godot res://main.tscn -- "--hd-atlas=$preview_dir/ship-atlas.png"
+```
+
+Press **F7** to toggle P1's art in the debug host without resetting the round. Missing or invalid PNGs keep the procedural hull. The loader reads an external file at runtime, does not create import resources, and is disabled in release builds. The converter produces a straight-alpha 1240 × 752 PNG plus light/dark proof sheets. It preserves the full 800 × 600 canvas, downsamples through premultiplied alpha to 240 × 180, dilates edge RGB into transparent pixels, and extrudes each frame by four pixels into its 248 × 188 slot. The 5 × 4 grid has three unused slots. Godot samples explicit regions with linear filtering and no mipmaps. HD pivot `(120,104)` maps to `(30,26)` or `(18,15.6)` from the visual upper-left; its world position, collision bounds and projectile geometry are unchanged.
+
+The default conversion generates original synthetic art. **Do not use the Top2 renders without documented local authorization.** Once authorized, pass `--source` with the Top2 BMP directory or flattened `TopXwing2.psd`, and `--authorization-record` with the local permission record. The converter checks that a record is present, not that it grants the required rights. Input order is `Left8…Left1`, `Center`, `Right1…Right8`; this matches the flattened PSD tiles and runtime `Data/x.bmp` poses. Exact historical roll angles remain unverified. If no source alpha is available, the converter removes only exact black connected to the outside, leaving enclosed dark pixels intact. Mixed edge pixels from a baked matte and black pixels connected to the background may still need a corrected source matte; review the proof sheets before use. Keep the inputs and all uncleared derivatives outside Git, the Godot project, shared builds and export packages.
+
+Core advances the bank index from applied steering with left priority at the mapped `%4` gates (`4, 8, 11, 15, 18, 22, 26, 28, 32…`) in the shared legacy counter phase, resets it to 8, and exposes it in the ship snapshot. In the combat smoke, pass `--expect-hd` alongside a valid `--hd-atlas` path to exercise preview and fallback toggles, layout changes, both scales and pivot/region checks. Repeat with `--max-fps 30` before `--path` and compare the emitted trace hashes. Headless checks do not replace visual acceptance of the sprite, edge filtering or real-display alignment.
+
+## M4.5B original preview designs
+
+```sh
+dotnet build BlasterDuelRemastered.sln
+preview_dir="$(mktemp -d)"
+python -B tools/ship_atlas.py --designs --output "$preview_dir"
+godot --path src/BlasterDuelRemastered.Godot res://main.tscn -- "--hd-designs=$preview_dir"
+```
+
+In the debug host, **F7** cycles P1 through Procedural, Light Interceptor, Medium Fighter, and Advanced Fighter. An unavailable atlas falls back independently without skipping the selection; the HUD reports the fallback. No round restart, gameplay selection, or asset import is involved. F2 switches layouts; F4 switches geometry on restart. The existing external `--hd-atlas` option remains available for single-atlas proofs.
+
+The original designs use a slim teal hull with bright twin engines, broad amber armor with a blunt forward profile, and violet swept fins with cyan accents, respectively. Their authored roll poses are not historical angles. The three atlases and six light/dark proof sheets are generated outside the repository. Each atlas uses the original 17-frame order, 240 × 180 regions, and `(120,104)` pivot.
+
+Run `python -B tools/test_ship_designs.py` to check frame order, padding and distinct compact silhouettes. For the full set in Godot, add `--combat-smoke --expect-hd-set` after `--` alongside `--hd-designs`. This replays the same combat script under all four art selections in both geometry presets, compares banking and full gameplay snapshots, and checks switching art without mutating state.
+
+### Six-ship reference fleet
+
+Run `python -B tools/heavy_fighter_preview.py --reference "/path/to/Heavy Fighter.webp" --output "/path/to/new/external-review-dir"` with the supplied 1448 × 1086 olive Heavy Fighter reference. The converter uses a traced armor matte and a separate color-keyed exhaust layer, then projects the reference pixels over a fixed depth relief and reuses the shared packer. It generates 17 RGBA frames, one atlas, a labeled contact sheet, and light/dark proofs. The roll range is ±34° in 4.25° increments, an artistic choice rather than recovered legacy angles. The projection preserves baked lighting and cannot reveal genuinely unseen surfaces.
+
+Generate the full fleet with `python -B tools/heavy_fighter_preview.py --references "/path/to/supplied-webps" --output "/path/to/new/external-review-dir"`. Each design uses its own traced matte, and the Strike Fighter is rotated nose-up. Keep the references and generated preview files external to the project.
+
+After building, run `godot --path src/BlasterDuelRemastered.Godot res://main.tscn -- "--reference-fleet=/path/to/external-review-dir"`. Slots start as Heavy, Strike, Stealth, Experimental, Advanced, and Vanguard. F7 cycles P1 through those designs and the procedural hull without restarting. Missing atlases fall back per slot. All six reference ships draw 15% larger around the same pivot in both geometry presets; procedural hulls and gameplay geometry are unchanged. The single-ship `--heavy-fighter-atlas` path remains available.

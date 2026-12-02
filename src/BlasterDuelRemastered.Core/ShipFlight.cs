@@ -33,11 +33,12 @@ internal static class ShipFlight
         }
     }
 
-    internal static void Advance(ShipState ship, ArenaRules arena)
+    internal static void Advance(ShipState ship, ArenaRules arena, Action<ShipState>? onCrash = null)
     {
         ship.X = arena.WrapShipX(ship.X);
         if (ArenaRules.IsBoundaryCrash(ship.Y, ship.IsActive))
         {
+            onCrash?.Invoke(ship);
             ship.ResetForLaunch();
             if (ship.WaitingToLaunch)
             {

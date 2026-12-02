@@ -1,6 +1,6 @@
 # Migration roadmap
 
-**Status:** M1–M3 are accepted. **M4 is pending implementation and requires separate developer authorization.** Outstanding M3 physical-controller and real-display checks are listed below.
+**Status:** M1–M3 are accepted. M4 combat is the baseline for M4.5 HD ship previews. **M4.5B is implemented; developer visual acceptance is pending.** M5 has not started. Outstanding controller and display checks are listed below.
 
 The first playable build is **M3 local flight**. It does not depend on weapons, AI, or league completion. Follow the [target architecture](target-architecture.md), the [gameplay specification](gameplay-specification.md), and the [behaviour register](legacy-behavior-register.md). File names below are proposed.
 
@@ -9,7 +9,7 @@ The first playable build is **M3 local flight**. It does not depend on weapons, 
 | **M1 — Core foundations** / authorized | Implemented immutable `ArenaRules`, fixed `SimulationTiming`, `PlayerCommand` and `TickInput`, and an inert `RoundSimulation` with `RoundSnapshot`. External commands occupy human-capable slots 0–3; the arena retains all six ship spawn positions. | Exact step count, slot order, independent flags, snapshot isolation and repeatable tick traces passed. See [M1 validation](#m1-validation). No gameplay RNG or saved replay format. |
 | **M2 — Ship flight** / accepted | Implemented `ShipState`, `ShipFlight`, and isolated `ShipSnapshot` values. Six ships spawn and advance using ordered flight commands, the approved 60 Hz launch conversion, and pre-movement wrap and crash checks. | 49 tests passed, including all 31 M1 cases. The developer accepted the [measured launch differences](simulation-timing.md#m2-launch-comparison); retain the implementation unchanged. See [M2 validation](#m2-validation). |
 | **M3 — Playable local flight** / accepted | `main.tscn` uses `Main.cs` as the round host with `LocalInput.cs` and `ArenaView.cs`. It renders all six ships from Core snapshots and provides Modern/Classic presentation, diagnostics, and restart. `FlightSmoke.cs` checks the same scene with scripted commands. | All 58 xUnit tests and both 361-callback Godot smoke scenarios passed. See [M3 validation and controls](#m3-validation-and-controls) for the outstanding manual checks. |
-| **M4 — Weapons and damage** / M2–M3 | Core `ProjectileState.cs`, `RoundCombat.cs`; Tests `CombatOrderTests.cs`. Add two stable weapon slots per ship, firing, expiry, inclusive AABBs, damage, respawn and explosion busy state. See [weapons and collision](gameplay-specification.md#weapons-and-collision) and `weapon.cpp:31–67`. | Land hits in a local placeholder setup. Verify both slots, order, cooldown mapping, first-use versus reused bounds, ground handling and shots persisting after owner death. Exit with ordered traces and separate approval records for changed outcomes. |
+| **M4 — Weapons and damage** / M2–M3 | Core `ProjectileState.cs`, `RoundCombat.cs`; Tests `CombatTests.cs`; Godot `CombatSmoke.cs`. Two stable weapon slots per ship, inclusive AABBs, damage, respawn and explosion busy state. See [combat design](combat-design.md) and `weapon.cpp:31–67`. | Ordered traces and approved corrections validated automatically. Developer playtest and acceptance remain pending. |
 | **M5 — Six-ship combat** / M4 | Core `EnemyAi.cs`, `RandomSource.cs` as needed; Tests `AiOrderTests.cs`, `SharedRandomTests.cs`. Fill unused human-capable slots and both permanent AI slots. Reuse gameplay intent values without moving AI ahead of collisions. See [AI spec](gameplay-specification.md#enemy-ai) and `EnemyAI.cpp:63–301`. | Play against AI in a six-ship match. Verify slot identity, sequential observations, next-step turns, rollover, fallback short-circuiting and shared draw order with scripted randomness. Exit with repeatable mixed human/AI combat. |
 | **M6 — Round and league** / M5 | Core `MatchSession.cs`, `RoundOutcome.cs`; Tests `RoundOutcomeTests.cs`, `LeagueTests.cs`. Implement scoring, end wait, flyout and exactly-once awards per [round and league rules](gameplay-specification.md#round-and-league). | Complete a placeholder league. Compare same-step scoring, route precedence, flyout and stable ties; repeated result reads must not award. Verify a new round identity on `Next` without resetting league standings. |
 | **M7 — Complete game flow** / M6 | Godot `AppFlow.cs` and intro, menu/help, settings, pilot selection and results scenes. Preserve [legacy routes](legacy-architecture.md#game-state-transitions); commit selection outside drawing. | Exercise full flow using basic local inputs, including join/back/start, help/resume and results navigation. Exit without adding an unapproved all-ready rule or draw-dependent selection commit. |
@@ -25,7 +25,7 @@ Apply the [testing strategy](testing-strategy.md#milestone-gates) at each milest
 | When | Review before closing the milestone |
 |---|---|
 | M3 | Validate device routing and focus/device-loss clearing without silently adopting automatic pause. Verify clipping and avoid double-applying the window transform. |
-| M4–M5 | Resolve first-use bounds, cooldown, AI cadence, finite aim fallback and shared draw order against fixtures. Do not merge defined stale bounds, ground handling or shot persistence into unrelated cleanup. |
+| M5 | Verify AI cadence, finite aim fallback and shared draw order against fixtures. Keep M4's approved fresh bounds, slot-specific gate, ground retirement and shot persistence. |
 | M6–M7 | Review end-wait conversion and same-tick winner/route distinctions. Establish explicit selection commit timing without introducing a ready gate or changing Back/Start behaviour without approval. |
 | M8 | Record observed timer delivery, focus/key repeat, RNG and edge-case behaviour where a reference run is possible; separate runtime evidence from source-derived expectations. |
 | M9 | Verify rights before shipping each asset; measure visual/audio fidelity and performance before locking quality settings. Neither clearance nor presentation research blocks placeholder development. |
@@ -83,4 +83,28 @@ Keyboard bindings use physical QWERTY positions. A gamepad uses D-pad Left/Right
 
 **Final M3 verification:** Re-ran the full solution build, all 58 xUnit tests, and both counted Godot runs (default and 30 FPS cap). Unit fixtures cover preset dimensions and stored bounds, identical spawn/flight across presets, manual launch/respawn, held-fire protection, snapshot isolation and repeatability. Code inspection confirmed the draw transform maps the scaled local pivot back to `(x+30,y+26)` for any heading. Stored AABBs remain unrotated by design; this is not pixel-level validation.
 
-**Pending manual checks:** Use F4 to compare actual hull/pivot alignment and clipping in both presets, including waiting at spawn and respawn. Exercise live controls, physical gamepads, focus/disconnect, resize/fullscreen, and check HUD placement, frame pacing and responsiveness at 720p, 800p, 1080p, 1440p, 4K and ultrawide. The [M4 combat design](combat-design.md) is a proposal only.
+**Pending manual checks:** Use F4 to compare actual hull/pivot alignment and clipping in both presets, including waiting at spawn and respawn. Exercise live controls, physical gamepads, focus/disconnect, resize/fullscreen, and check HUD placement, frame pacing and responsiveness at 720p, 800p, 1080p, 1440p, 4K and ultrawide.
+
+## M4 validation
+
+| Check | Result |
+|---|---|
+| Solution build and xUnit | Passed: 0 warnings, 0 errors; 85 tests (58 retained, 27 combat cases). |
+| Godot startup and flight | Headless startup passed; flight smoke passed at both default and 30 FPS caps, 361 callbacks each. |
+| Godot scripted combat | Passed at default and 30 FPS, 720 callbacks each. Every 180-tick trace recorded 4 accepted fires, 4 impacts, 2 destructions and 16 events. Per-preset replay matched across modes and fit sizes, and the trace hashes matched between FPS caps. Batched callbacks were observed and their events accounted for. |
+
+**Pending developer playtest:** In both presets and presentation modes, check shot/core readability, grazing contacts, health/shield/impact/explosion visibility, held-fire and combat respawn feel, and the outstanding M3 real-device and display checks above. Discrete AABBs can miss fast grazes and the original preset's rotated art does not rotate its AABB. Effects are procedural placeholders; no scored outcomes, legacy particles, or AI are implemented. The Core is ready for M5 work after acceptance and separate authorization.
+
+## M4.5A — HD banking preview
+
+The proof of concept adds a Core bank index and an optional P1-only Godot preview. Procedural art remains the default; F7 toggles the debug preview without restarting. No legacy derivatives were generated: the [local atlas pipeline](asset-migration.md#m45a-hd-banking-proof-of-concept) was exercised with original synthetic frames. Visual acceptance covers transparency, edge filtering and pivot alignment in both geometry presets and presentation modes. Other ships, effects, audio, AI and scoring are out of scope.
+
+Automated validation passed: zero build warnings/errors, 90 xUnit cases (85 retained), headless startup, and both 361-callback flight runs. All three 720-callback combat runs (missing atlas, synthetic HD, synthetic HD at 30 FPS) produced identical per-preset traces, including bank indices. The integration checks also covered all atlas regions, both pivot scales, and mid-round preview toggles.
+
+## M4.5B — Three original HD preview ships
+
+The [development preview](asset-migration.md#m45b-original-preview-designs) adds three original art choices for P1 only. They share the M4.5A banking sequence and render transform; no gameplay or Core code changes. Developer review should compare silhouette readability, bank direction, and edge and pivot alignment at both sizes in Classic and Modern layouts.
+
+Validation passed: 90 xUnit cases, the atlas generation test for all 51 frames, Godot startup, two 361-callback flight smokes, two 1,440-callback full-set combat smokes (default and 30 FPS), and a 720-callback missing-atlas smoke. Combat and bank-frame traces matched per geometry across art choices, frame caps, and fallback.
+
+The [six-ship reference fleet](asset-migration.md#six-ship-reference-fleet) extends that preview to all six slots, with F7 cycling P1 and a shared 15% visual-only enlargement for all six reference ships. Verified all 102 frame regions and transparent margins, both 361-callback flight smokes, and matching combat and banking traces across both 2,520-callback fleet runs (default and 30 FPS) and the 720-callback procedural fallback run. Visual acceptance remains pending.

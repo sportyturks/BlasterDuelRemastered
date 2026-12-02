@@ -5,4 +5,6 @@ public readonly record struct ShipSnapshot(
     ShipFlightPhase Phase, bool FireRequested)
 {
     public bool IsActive => Phase == ShipFlightPhase.Active;
+    public CollisionBounds Bounds { get; internal init; }
+    public int BankFrame { get; internal init; } = ShipBanking.Neutral;
 }

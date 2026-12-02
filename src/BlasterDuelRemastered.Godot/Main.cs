@@ -12,6 +12,7 @@ public partial class Main : Control
     private LaunchMode _launchMode = DefaultLaunchMode;
     private ShipGeometry _geometry = ShipGeometry.Remastered;
     private FlightSmoke? _smoke;
+    private CombatSmoke? _combatSmoke;
     private Window _window = null!;
     private Control _clip = null!;
     private ArenaView _arena = null!;
@@ -39,6 +40,27 @@ public partial class Main : Control
 
         _clip = GetNode<Control>("ArenaClip");
         _arena = GetNode<ArenaView>("ArenaClip/Arena");
+        var userArgs = OS.GetCmdlineUserArgs();
+        const string atlasArg = "--hd-atlas=";
+        const string designsArg = "--hd-designs=";
+        const string heavyArg = "--heavy-fighter-atlas=";
+        const string fleetArg = "--reference-fleet=";
+        if (OS.IsDebugBuild())
+        {
+            if (userArgs.FirstOrDefault(arg => arg.StartsWith(fleetArg, System.StringComparison.Ordinal)) is { } fleet)
+                _arena.HdPreview.LoadReferenceFleet(fleet[fleetArg.Length..], !userArgs.Contains("--combat-smoke"));
+            else if (userArgs.FirstOrDefault(arg => arg.StartsWith(heavyArg, System.StringComparison.Ordinal)) is { } heavy)
+            {
+                _arena.HdPreview.LoadSingle(heavy[heavyArg.Length..], "Heavy Fighter", selectOnLoad: true);
+                GD.Print($"P1 art: {_arena.HdPreview.Label}");
+            }
+            else if (userArgs.FirstOrDefault(arg => arg.StartsWith(designsArg, System.StringComparison.Ordinal)) is { } designs)
+                _arena.HdPreview.LoadDesigns(designs[designsArg.Length..]);
+            else if (userArgs.FirstOrDefault(arg => arg.StartsWith(atlasArg, System.StringComparison.Ordinal)) is { } atlas)
+                _arena.HdPreview.LoadSingle(atlas[atlasArg.Length..]);
+            if (_arena.HdPreview.HasAtlas)
+                _arena.TextureFilter = CanvasItem.TextureFilterEnum.Linear;
+        }
         _hud = GetNode<PanelContainer>("Diagnostics");
         _diagnostics = GetNode<Label>("Diagnostics/Text");
         _window = GetWindow();
@@ -53,8 +75,10 @@ public partial class Main : Control
         Relayout();
         Present();
 
-        if (OS.GetCmdlineUserArgs().Contains("--flight-smoke"))
+        if (userArgs.Contains("--flight-smoke"))
             _smoke = new FlightSmoke(this);
+        else if (userArgs.Contains("--combat-smoke"))
+            _combatSmoke = new CombatSmoke(this, userArgs.Contains("--expect-hd"), userArgs.Contains("--expect-hd-set"));
         GD.Print($"Flight prototype ready: {Engine.PhysicsTicksPerSecond} physics ticks/s.");
     }
 
@@ -85,6 +109,9 @@ public partial class Main : Control
                 _launchMode = _launchMode == LaunchMode.Automatic ? DefaultLaunchMode : LaunchMode.Automatic;
                 _restartQueued = true;
                 break;
+            case Key.F7 when OS.IsDebugBuild():
+                _arena.HdPreview.Cycle();
+                break;
             case Key.F11:
                 _window.Mode = _window.Mode == Window.ModeEnum.Fullscreen
                     ? Window.ModeEnum.Windowed : Window.ModeEnum.Fullscreen;
@@ -99,14 +126,18 @@ public partial class Main : Control
         var commands = _input.Sample();
         if (_smoke is not null && !_smoke.TryPrepare(out commands))
             return;
+        if (_combatSmoke is not null && !_combatSmoke.TryPrepare(out commands))
+            return;
 
         if (_restartQueued)
         {
             _round = new RoundSimulation(checked(Snapshot.RoundId + 1), _launchMode, commands, _geometry);
+            _arena.ResetCombatEffects();
             _restartQueued = false;
         }
-        _round.Step(commands);
+        _arena.ConsumeCombatEvents(_round.Step(commands));
         _smoke?.AfterPhysics();
+        _combatSmoke?.AfterPhysics();
     }
 
     public override void _Process(double delta)
@@ -176,7 +207,7 @@ public partial class Main : Control
             _ => "Active flight"
         };
         _diagnostics.Text =
-            $"FLIGHT  /  {(_classic ? "Classic" : "Modern")}\n" +
+            $"DUEL  /  {(_classic ? "Classic" : "Modern")}\n" +
             $"Tick {snapshot.Tick}  |  {Engine.PhysicsTicksPerSecond} Hz\n" +
             $"{Engine.GetFramesPerSecond():F0} FPS  |  {_window.Size.X} x {_window.Size.Y}\n" +
             $"Arena {ArenaRules.Legacy.Width} x {ArenaRules.Legacy.Height}\n" +
@@ -184,8 +215,9 @@ public partial class Main : Control
             $"{(_launchMode == LaunchMode.Automatic ? "Auto launch: all" : "Manual: P1-P4  |  Auto: P5-P6")}\n\n" +
             $"P1  {ship.X:F1}, {ship.Y:F1}\n" +
             $"{ship.HeadingDegrees:F1} deg  |  {ship.SpeedUnitsPerSecond:F1} u/s\n" +
-            $"{phase}\n\n" +
-            "F2 view   F3 HUD\nF4 size + restart   F5 restart\nF6 launch mode   F11 fullscreen";
+            $"{phase}  |  Energy {ship.Energy}\n\n" +
+            "F2 view   F3 HUD\nF4 size + restart   F5 restart\nF6 launch mode   F11 fullscreen" +
+            (OS.IsDebugBuild() ? $"\nF7 P1 art: {_arena.HdPreview.Label}" : "");
     }
 
     public override void _Draw()

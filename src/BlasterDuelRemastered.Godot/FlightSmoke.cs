@@ -62,7 +62,7 @@ internal sealed class FlightSmoke(Main host)
         {
             var legacy = host.Snapshot;
             if (!Require(legacy.RoundId == 3 && legacy.Tick == 1 && legacy.Geometry == ShipGeometry.Legacy
-                && legacy.Ships.SequenceEqual(_baseline[0].Ships),
+                && legacy.Ships.Select(WithoutBounds).SequenceEqual(_baseline[0].Ships.Select(WithoutBounds)),
                 "The size switch did not start a legacy-geometry round with unchanged spawn flight."))
                 return;
 
@@ -187,6 +187,10 @@ internal sealed class FlightSmoke(Main host)
     private static TickInput Commands(int step) => new(
         new(step >= 75 && step % 12 < 8, step >= 75 && step % 12 > 6, step >= 3 && step < 90),
         new(false, step >= 75, step >= 8), new(step >= 75, false, step >= 10), default);
+
+    private static ShipSnapshot WithoutBounds(ShipSnapshot ship) =>
+        new(ship.Slot, ship.X, ship.Y, ship.HeadingDegrees, ship.SpeedUnitsPerSecond,
+            ship.Energy, ship.Phase, ship.FireRequested);
 
     private bool Require(bool condition, string message)
     {

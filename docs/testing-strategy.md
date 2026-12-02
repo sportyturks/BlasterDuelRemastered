@@ -1,6 +1,6 @@
 # Testing strategy
 
-**Status:** M1–M3 are accepted. [M3 validation](migration-roadmap.md#m3-validation-and-controls) passed all 58 xUnit tests and both Godot smoke scenarios (361 callbacks each). Physical-controller and real-display checks remain outstanding.
+**Status:** M1–M3 are accepted. M4 automated validation passed (85 xUnit cases plus startup and both capped/uncapped flight and combat runs). Developer playtest, physical-controller and real-display checks remain outstanding.
 
 ## Milestone gates
 
@@ -19,6 +19,15 @@ godot --headless --path src/BlasterDuelRemastered.Godot res://main.tscn -- --fli
 ```
 
 It exits after 361 consecutive callbacks (two remastered traces and one legacy-geometry restart step) or reports the first mismatch and exits nonzero. Add `--max-fps 30` before `--path` to repeat with a render cap below the physics rate. The scenario exercises the production fit code with synthetic sizes; use a real window and physical controllers for visual clipping, fullscreen, input and platform checks that headless mode cannot cover.
+
+For M4, run the combat scenario with and without `--max-fps 30`:
+
+```sh
+godot --headless --path src/BlasterDuelRemastered.Godot res://main.tscn -- --combat-smoke
+godot --headless --max-fps 30 --path src/BlasterDuelRemastered.Godot res://main.tscn -- --combat-smoke
+```
+
+Each invocation runs four 180-tick traces from normal spawns: two presets, each replayed while switching Classic/Modern and synthetic fit sizes. Compare ships, projectile slots, events and busy explosions per callback. Verify event delivery totals independently of drawing and compare the emitted per-preset SHA-256 traces across invocations. The capped run also checks that multiple physics callbacks occurred within a process frame. See [M4 validation](migration-roadmap.md#m4-validation).
 
 ## Regression contracts
 

@@ -62,7 +62,8 @@ public class ManualLaunchTests
             Assert.NotEqual(ShipFlightPhase.WaitingToLaunch, round.Step(Fire).Ships[0].Phase);
 
         var waiting = Assert.Single(round.Step(Fire).Ships.Take(1));
-        Assert.Equal(new ShipSnapshot(0, 70, 750, 270, 0, 100, ShipFlightPhase.WaitingToLaunch, false), waiting);
+        Assert.Equal(new ShipSnapshot(0, 70, 750, 270, 0, 100, ShipFlightPhase.WaitingToLaunch, false),
+            waiting with { Bounds = default });
         Assert.Equal(waiting, round.Step(Fire).Ships[0]);
         Assert.Equal(waiting, round.Step(default).Ships[0]);
         var relaunch = round.Step(Fire).Ships[0];
