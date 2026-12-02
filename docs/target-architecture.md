@@ -1,6 +1,6 @@
 # Target architecture
 
-**Status:** Approved in Phase 1E. [M1](migration-roadmap.md#initial-m1-task) is next, pending separate developer authorization to implement.
+**Status:** Approved in Phase 1E. [M1](migration-roadmap.md#m1-validation) is implemented and validated, pending final developer acceptance. The component table describes the target architecture, not the current implementation.
 
 Keep the existing three projects. **Core** owns gameplay state and rules and depends only on .NET. **Godot** references Core and owns physics scheduling, input mapping, scenes, layout, rendering, audio, and platform services. **Tests** references Core and owns xUnit rule fixtures and replay tooling. No ECS, dependency injection container, native extension, or network framework.
 

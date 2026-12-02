@@ -139,6 +139,6 @@ All applicable validation must pass before a task is complete.
 
 ## Current development phase
 
-Phase 1E is approved. M1 (Core foundations and test infrastructure)
-is the next implementation milestone, pending explicit developer
-authorization. Do not begin implementation until authorized.
+Phase 1E is approved. [M1](docs/migration-roadmap.md#m1-validation) is
+implemented and validated, pending final developer acceptance.
+Do not begin M2 until explicitly authorized.

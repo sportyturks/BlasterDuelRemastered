@@ -1,6 +1,6 @@
 # Testing strategy
 
-**Status:** Approved Phase 1E plan. [M1](migration-roadmap.md#initial-m1-task) has not been authorized for implementation.
+**Status:** Approved Phase 1E plan. [M1 validation results](migration-roadmap.md#m1-validation) are recorded; final developer acceptance is pending.
 
 ## Milestone gates
 
