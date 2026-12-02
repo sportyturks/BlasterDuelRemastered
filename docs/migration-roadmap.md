@@ -1,6 +1,6 @@
 # Migration roadmap
 
-**Status:** M1–M3 are accepted. M4 combat is the baseline for M4.5. **M4.5B is accepted; M4.5C is implemented and awaiting developer visual acceptance.** M5 has not started. Outstanding controller and display checks are listed below.
+**Status:** M1–M3, M4.5B, and M4.5C are accepted. **M4.5D — Audio and Tactile Feedback** is next and has not started. M5 has not started. Further cosmetic refinement and visual balancing are deferred to M8.
 
 The first playable build is **M3 local flight**. It does not depend on weapons, AI, or league completion. Follow the [target architecture](target-architecture.md), the [gameplay specification](gameplay-specification.md), and the [behaviour register](legacy-behavior-register.md). File names below are proposed.
 
@@ -101,7 +101,7 @@ The proof of concept adds a Core bank index and an optional P1-only Godot previe
 
 Automated validation passed: zero build warnings/errors, 90 xUnit cases (85 retained), headless startup, and both 361-callback flight runs. All three 720-callback combat runs (missing atlas, synthetic HD, synthetic HD at 30 FPS) produced identical per-preset traces, including bank indices. The integration checks also covered all atlas regions, both pivot scales, and mid-round preview toggles.
 
-## M4.5B — Three original HD preview ships
+## M4.5B — HD ship preview (accepted)
 
 The [development preview](asset-migration.md#m45b-original-preview-designs) adds three original art choices for P1 only. They share the M4.5A banking sequence and render transform; no gameplay or Core code changes. Developer review should compare silhouette readability, bank direction, and edge and pivot alignment at both sizes in Classic and Modern layouts.
 
@@ -109,8 +109,10 @@ Validation passed: 90 xUnit cases, the atlas generation test for all 51 frames, 
 
 The [six-ship reference fleet](asset-migration.md#six-ship-reference-fleet) extends that preview to all six slots, with F7 cycling P1 and a shared 15% visual-only enlargement for all six reference ships. Verified all 102 frame regions and transparent margins, both 361-callback flight smokes, and matching combat and banking traces across both 2,520-callback fleet runs (default and 30 FPS) and the 720-callback procedural fallback run.
 
-The accepted preview retains scale 1.29 and the validated animated exhaust. The previous arena-sized clip cropped sprites in both modes; Modern's decorative outline made the edge more pronounced. Modern now clips horizontally at the view edges and continues the background behind gameplay into the side margins. Classic retains its centered 4:3 clip and black bars. The logical fit, wrap, and Core are unchanged. The developer approved keeping the fleet external for M4.5C; future [packaging and redistribution](asset-migration.md#portable-fleet-proposal-approval-pending) require separate approval.
+The accepted preview retains scale 1.29 and the validated animated exhaust. The previous arena-sized clip cropped sprites in both modes; Modern's decorative outline made the edge more pronounced. Modern now clips horizontally at the view edges and continues the background behind gameplay into the side margins. Classic retains its centered 4:3 clip and black bars. The logical fit, wrap, and Core are unchanged. The HD fleet intentionally remains external; [permanent storage, packaging and redistribution](asset-migration.md#portable-fleet-proposal-approval-pending) are deferred and require separate approval.
 
-## M4.5C — Combat effects and impact feedback
+## M4.5C — Combat effects and impact feedback (accepted)
 
-Godot renders longer, thinner glowing lasers, confirmed muzzle flashes, impact sparks and ripples, bounded smoke trails, visual recoil, and layered procedural explosions with optional screen shake. No Core changes or physical knockback. See [settings and preview](asset-migration.md#m45c-procedural-combat-effects) and [validation](testing-strategy.md#m45c-combat-effects-validation). Before acceptance, review readability on all six ships, shield cues, shake comfort, and projectile and particle visibility at both horizontal edges in Modern and Classic, at both geometry sizes, windowed and fullscreen.
+The developer accepted the current [visual settings](asset-migration.md#m45c-procedural-combat-effects) as the baseline. Enhanced effects do not change Core gameplay or collision detection. The accepted baseline also includes the separately approved four-hit projectile balance; it changes damage, not collision detection, and applies with effects on or off. See [validation and remaining limitations](testing-strategy.md#m45c-combat-effects-validation). Further cosmetic refinements and visual balancing are deferred to M8.
+
+## M4.5D — Audio and Tactile Feedback (next; not started)

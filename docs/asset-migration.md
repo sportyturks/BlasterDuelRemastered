@@ -118,7 +118,7 @@ For animated exhaust, regenerate into a new local directory with `--separate-exh
 
 ### Portable fleet proposal (approval pending)
 
-The developer approved keeping the fleet external for M4.5C. The preview decodes external PNGs and reads outlet CSVs from the filesystem. The session directory is only a launch argument, not a path embedded in the game. Keep using `--reference-fleet`; nothing has been relocated or staged.
+The M4.5B fleet is accepted and intentionally remains external. Permanent project-relative storage, packaging, and redistribution are deferred. The preview decodes external PNGs and reads outlet CSVs from the filesystem. The session directory is only a launch argument, not a path embedded in the game. Keep using `--reference-fleet`; missing assets still fall back to procedural art.
 
 After approval, put the six hull-only PNGs and their six matching `*.exhaust.csv` files in `src/BlasterDuelRemastered.Godot/assets/ships/reference-fleet/`. Prefer the explicit CLI override when supplied; otherwise use this project-relative fleet automatically. Load the packaged textures as Godot `Texture2D` resources (lossless, no mipmaps, linear sampling) and read the outlet tables with Godot `FileAccess`. Keep the external PNG loader for overrides and keep `--hd-scale` independent. Include the CSVs in export filters and verify a packed export without any external art paths. A missing or invalid atlas should fall back per ship; invalid outlet metadata should disable that ship's exhaust without affecting its hull.
 
@@ -126,11 +126,13 @@ Recommend committing just those twelve runtime files plus the converter, traced 
 
 ## M4.5C procedural combat effects
 
+The current implementation and visual settings are developer-accepted as the baseline. Further cosmetic refinements and visual balancing are deferred to M8; see the [testing limitations](testing-strategy.md#m45c-combat-effects-validation).
+
 The Compatibility renderer uses two reusable procedural alpha textures and CanvasItem draw commands for the laser core, glows, smoke, and layered fireball, plus line and arc draws for sparks, ripples and the shockwave. Lighting is a soft colour overlay, not dynamic hull shading. No artwork was regenerated or added. The existing exhaust plume and banked outlet transforms are unchanged; enhanced mode adds a soft halo and moves the whole exhaust with the recoiling hull.
 
 Enhanced laser colours are fixed by player slot (blue, green, red, purple, yellow, orange), independent of the selected ship artwork, and carry through to muzzle flashes and impacts. A soft moving light spill and a faint electrical arc travel with each bolt. Explosions open with a bright white flash and warm halo. Sparks vary in count, colour, speed, size and lifetime using cosmetic randomness. White and orange dominate, with some thin, fast neon streaks featuring white tips and orange, amber, cyan or pink halos. Small dark-grey fragments spread out and tumble along gently curving paths, fading at staggered times up to five seconds after the blast.
 
-`CombatVisualSettings.cs` is the playtesting tuning point: laser length `1.25×`, width `0.48×` (20% thinner than the previous `0.60×`), glow `0.55`; damage smoke density `0.55`; recoil `5` logical units over `0.15 s`; rumble `4` units over `0.30 s`. Physical knockback is not implemented. Add `--no-enhanced-effects` or `--no-screen-shake` after Godot's `--` to disable each independently. Use both to restore the M4.5B combat presentation. Existing `--reference-fleet` and `--hd-scale` usage is unchanged.
+`CombatVisualSettings.cs` records the accepted defaults: laser length `1.25×`, width `0.48×`, glow `0.55`; damage smoke density `0.55`; recoil `5` logical units over `0.15 s`; rumble `4` units over `0.30 s`. Physical knockback is not implemented. Add `--no-enhanced-effects` or `--no-screen-shake` after Godot's `--` to disable each independently. Use both to compare against M4.5B visuals; the approved four-hit combat rules still apply. Existing `--reference-fleet` and `--hd-scale` usage is unchanged.
 
 Enhanced mode replaces health lines and the HUD energy readout with damage flames and smoke. Healthy ships show neither. From full health, the first, second, and third projectile hits leave 75, 50, and 25 energy. The first leaves a small flame and a thin trail; the second and third have distinctly longer, wider flames and progressively larger, denser, longer-lasting smoke. The fourth hit triggers the destruction fireball; respawned ships start clean.
 
