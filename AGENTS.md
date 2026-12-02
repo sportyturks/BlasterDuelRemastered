@@ -15,6 +15,8 @@ The original repository is strictly READ ONLY.
 Never modify, delete, rename or commit files in that repository.
 Use the original implementation as the source of truth for
 gameplay mechanics.
+Use the read-only local `.legacy-reference/` snapshot for source
+consultation during migration; do not access the sibling repository.
 
 ## Technology stack
 
@@ -29,6 +31,12 @@ gameplay mechanics.
 - JetBrains Rider
 
 ## Architecture
+
+See the approved [target architecture](docs/target-architecture.md),
+[migration roadmap](docs/migration-roadmap.md), and
+[testing strategy](docs/testing-strategy.md). The
+[legacy behaviour register](docs/legacy-behavior-register.md) is the
+source of truth for unresolved gameplay-visible changes.
 
 ### BlasterDuelRemastered.Core
 
@@ -52,6 +60,25 @@ gameplay mechanics.
 - References Core.
 - Contains unit tests and gameplay regression tests.
 - Verify original gameplay behaviour before modernising it.
+
+### Fixed simulation timestep
+
+- Advance gameplay at a fixed 60 Hz (`1/60` second per step) in Core, independent of Godot, wall-clock time, and rendering.
+- Schedule Core steps from Godot's physics processing, never from the render loop. Display refresh rate must not alter gameplay speed.
+- Preserve legacy gameplay speed and behaviour where practical. In Phases 1B and 1C, analyse tick-dependent movement, acceleration, projectiles, cooldowns, animation, AI, random probabilities, and match timers individually. Account for precision, collision behaviour, and update ordering; do not apply a universal multiplier.
+- Keep simulation independently testable and deterministic where practical. See [ADR-001](docs/decisions/ADR-001-fixed-simulation-timestep.md).
+
+### Resolution-independent presentation
+
+- Use native-resolution Godot Canvas Items rendering with uniform scaling. Modern Widescreen (Option B) is the default; Classic (Option A) preserves the 4:3 layout with bars as needed. Both use the same 1024 x 768 logical combat arena. Extra screen space is for Modern backgrounds and HUD, not combat. Support Full HD, QHD, 4K, ultrawide, 720p and Steam Deck 800p.
+- Keep display dimensions, presentation mode and graphics quality in Godot, separate from Core's logical arena configuration and gameplay rules. Centralise arena-dependent rules and preserve legacy boundary semantics. Expanded 16:9 combat is future work requiring separate balancing and approval.
+- Design for native 4K with high-resolution masters where practical. Treat 4× master sizes as artwork targets, not runtime requirements. Separate texture resolution, logical draw size, anchor, pivot and collision geometry; keep animation and the fixed 60 Hz simulation independent of rendering. Keep working masters and uncleared assets outside the Godot runtime project and release exports.
+- For identical tick inputs and controlled RNG, Core outcomes must be invariant across modes, resolutions, frame rates, resize, fullscreen/windowed display and quality settings. See [ADR-002](docs/decisions/ADR-002-resolution-independent-rendering.md).
+
+### Input independence
+
+- Preserve local multiplayer with basic keyboard and gamepad controls, four human-capable slots and AI participation. Godot maps physical devices to tick-based commands; Core keeps stable player, ship and projectile identities, explicit step numbering, controlled RNG and original AI ordering.
+- Keep presentation snapshots read-only and isolated from simulation. Use in-memory replay tests without assuming cross-platform bitwise determinism. Advanced controller management, runtime replay serialization and networking are out of scope. See [ADR-003](docs/decisions/ADR-003-input-and-multiplayer.md).
 
 ## Development principles
 
@@ -112,8 +139,6 @@ All applicable validation must pass before a task is complete.
 
 ## Current development phase
 
-Phase 0: Development environment and legacy source analysis.
-
-Do not begin gameplay implementation until the original
-architecture, dependencies, assets and game mechanics have
-been documented and the migration plan has been approved.
+Phase 1E is approved. M1 (Core foundations and test infrastructure)
+is the next implementation milestone, pending explicit developer
+authorization. Do not begin implementation until authorized.
