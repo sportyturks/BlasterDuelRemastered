@@ -13,7 +13,7 @@ public readonly record struct ExplosionSnapshot(int OwnerSlot, float X, float Y,
 internal sealed class RoundCombat(ShipGeometry geometry)
 {
     internal const int SecondaryGate = 18;
-    private const int Damage = 60;
+    private const int Damage = 25;
     private readonly ExplosionSnapshot[] _explosions = new ExplosionSnapshot[ArenaRules.ShipSlotCount];
     private readonly List<CombatEvent> _events = [];
 

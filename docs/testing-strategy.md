@@ -20,6 +20,25 @@ godot --headless --path src/BlasterDuelRemastered.Godot res://main.tscn -- --fli
 
 It exits after 361 consecutive callbacks (two remastered traces and one legacy-geometry restart step) or reports the first mismatch and exits nonzero. Add `--max-fps 30` before `--path` to repeat with a render cap below the physics rate. The scenario exercises the production fit code with synthetic sizes; use a real window and physical controllers for visual clipping, fullscreen, input and platform checks that headless mode cannot cover.
 
+The layout assertions distinguish the centered 4:3 arena fit from the clip window: Classic clips at the fit on all sides; Modern includes horizontal margin pixels without changing the arena transform or opening vertical margins. Core wrap regression cases still verify the strict thresholds and pre-movement checks. For the animated fleet, use `--combat-smoke --expect-hd-set --expect-hd-exhaust` with `--reference-fleet=…`. Compare the printed hashes at default and 30 FPS with procedural fallback and the validated pre-change baseline. Test the scale override independently of the gameplay preset. For visual acceptance, follow ships and shots near both edges in Modern and Classic; repeat at both sizes in a resized window and fullscreen.
+
+M4.5B acceptance build: 0 warnings or errors, 90 xUnit cases passed, Python artwork tests passed, and Godot headless startup and flight smoke passed at default FPS and at a 30 FPS cap. Headless fleet combat and rendered OpenGL fleet combat (default FPS at scale `1.29`, 30 FPS at `--hd-scale=1.28`) each passed 2,520 callbacks. Procedural combat passed 720 callbacks; an explicit missing atlas also reported procedural fallback. Across these combat runs, both presets matched the pre-refinement SHA-256 baselines:
+
+| Geometry | Combat trace SHA-256 |
+|---|---|
+| 36 × 27 | `DC23DB7069549C46C2E44466DDBF335970B55A6EC97ADA07FC7E6E91DCDA59BD` |
+| 60 × 45 | `21C86FC6159548E4134177B1629819600B2D77AB738CF02CFCAAE81BB7597D4C` |
+
+## M4.5C combat effects validation
+
+Run `godot --headless --path src/BlasterDuelRemastered.Godot res://main.tscn -- --combat-fx-smoke` on a debug build. This test feeds ordered presentation fixtures at both geometries and checks laser dimensions, unchanged shot bounds, confirmed fire, multiple same-tick impacts, duplicate-snapshot suppression, recoil and rumble limits/recovery, non-lethal smoke and respawn cleanup, wrap discontinuities, independent effect switches and round resets. A six-source synthetic barrage reaches the 384-particle and 64-burst caps and verifies expiry. It tests effect state, not pixels.
+
+Combine `--combat-fx-smoke` with `--combat-smoke` for the live replay. That replay verifies event counts, unshaken coordinate mapping, HD/fallback and gameplay trace parity. Compare the two pre-change hashes above at default and 30 FPS, with enhancements on and off, in procedural/headless and six-ship HD/OpenGL runs. To test HD, also supply `--reference-fleet=… --expect-hd-set --expect-hd-exhaust`. Add `--no-enhanced-effects --no-screen-shake` for the M4.5B visual baseline. A rendered smoke checks that the renderer executed without errors; glow, readability, fullscreen and feel still require a human review.
+
+M4.5C acceptance build: zero build warnings/errors, all 90 xUnit cases and the Python artwork suite passed. Godot headless startup, both 361-callback flight smokes, and explicit missing-atlas fallback passed. All four 720-callback procedural replays and all four 2,520-callback rendered fleet replays matched the freshly captured M4.5B hashes for both presets. Rendered validation used Linux and an RTX 4080 with OpenGL Compatibility at default and capped 30 FPS, with effects and shake on together and off together. The capped particle stress fixture verifies state limits, not worst-case render time. No performance benchmark or Windows/Steam Deck results are claimed.
+
+The later approved four-hit rebalance intentionally supersedes those historical hashes. The 92-case suite now covers the full energy progression and fourth-hit destruction in both presets. The effects smoke checks all three flame tiers and clears them on destruction. For the existing 180-tick combat replay, the new trace baselines are `8E6D68B06828DB8F56C23266B22A518B41D3428B9094902AEFD1BF3F5AB2C095` (36 × 27) and `CDC12BDFA3E930FEFABC5C144FE0F2536712DC2CEAF461C40CE6DCEF5E23C6A5` (60 × 45).
+
 For M4, run the combat scenario with and without `--max-fps 30`:
 
 ```sh

@@ -1,5 +1,6 @@
 #nullable enable
 
+using System.Globalization;
 using System.Linq;
 using BlasterDuelRemastered.Core;
 using Godot;
@@ -21,6 +22,7 @@ public partial class Main : Control
     private bool _acceptInput = true;
     private bool _restartQueued;
     private bool _classic;
+    internal Rect2 ArenaFit { get; private set; }
 
     internal RoundSnapshot Snapshot => _round.Snapshot;
     internal bool IsClassic => _classic;
@@ -41,12 +43,28 @@ public partial class Main : Control
         _clip = GetNode<Control>("ArenaClip");
         _arena = GetNode<ArenaView>("ArenaClip/Arena");
         var userArgs = OS.GetCmdlineUserArgs();
+        _arena.Effects.Settings = new()
+        {
+            Enhanced = !userArgs.Contains("--no-enhanced-effects"),
+            Shake = !userArgs.Contains("--no-screen-shake")
+        };
+        if (_arena.Effects.Settings.Enhanced)
+            _arena.TextureFilter = CanvasItem.TextureFilterEnum.Linear;
         const string atlasArg = "--hd-atlas=";
         const string designsArg = "--hd-designs=";
         const string heavyArg = "--heavy-fighter-atlas=";
         const string fleetArg = "--reference-fleet=";
+        const string scaleArg = "--hd-scale=";
         if (OS.IsDebugBuild())
         {
+            if (userArgs.FirstOrDefault(arg => arg.StartsWith(scaleArg, System.StringComparison.Ordinal)) is { } scale)
+            {
+                if (float.TryParse(scale[scaleArg.Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out var value) &&
+                    value is >= .5f and <= 2f)
+                    _arena.HdPreview.ReferenceScale = value;
+                else
+                    GD.PushWarning("Ignoring --hd-scale: expected a number between 0.5 and 2.0.");
+            }
             if (userArgs.FirstOrDefault(arg => arg.StartsWith(fleetArg, System.StringComparison.Ordinal)) is { } fleet)
                 _arena.HdPreview.LoadReferenceFleet(fleet[fleetArg.Length..], !userArgs.Contains("--combat-smoke"));
             else if (userArgs.FirstOrDefault(arg => arg.StartsWith(heavyArg, System.StringComparison.Ordinal)) is { } heavy)
@@ -78,7 +96,24 @@ public partial class Main : Control
         if (userArgs.Contains("--flight-smoke"))
             _smoke = new FlightSmoke(this);
         else if (userArgs.Contains("--combat-smoke"))
-            _combatSmoke = new CombatSmoke(this, userArgs.Contains("--expect-hd"), userArgs.Contains("--expect-hd-set"));
+            _combatSmoke = new CombatSmoke(this, userArgs.Contains("--expect-hd"), userArgs.Contains("--expect-hd-set"),
+                userArgs.Contains("--expect-hd-exhaust"));
+        if (OS.IsDebugBuild() && userArgs.Contains("--combat-fx-smoke"))
+        {
+            try
+            {
+                CombatEffectsSmoke.Verify();
+            }
+            catch (System.InvalidOperationException error)
+            {
+                GD.PushError(error.Message);
+                SetPhysicsProcess(false);
+                GetTree().Quit(1);
+                return;
+            }
+            if (_combatSmoke is null)
+                GetTree().Quit();
+        }
         GD.Print($"Flight prototype ready: {Engine.PhysicsTicksPerSecond} physics ticks/s.");
     }
 
@@ -135,7 +170,8 @@ public partial class Main : Control
             _arena.ResetCombatEffects();
             _restartQueued = false;
         }
-        _arena.ConsumeCombatEvents(_round.Step(commands));
+        var previous = Snapshot;
+        _arena.ConsumeCombatEvents(previous, _round.Step(commands), delta);
         _smoke?.AfterPhysics();
         _combatSmoke?.AfterPhysics();
     }
@@ -175,9 +211,13 @@ public partial class Main : Control
         var logical = ArenaView.LogicalSize;
         var scale = Mathf.Min(available.X / logical.X, available.Y / logical.Y);
         var fitted = logical * scale;
-        _clip.Position = (available - fitted) / 2;
-        _clip.Size = fitted;
+        ArenaFit = new((available - fitted) / 2, fitted);
+        var sideMargin = _classic ? 0f : Mathf.Max(0, ArenaFit.Position.X);
+        _arena.Position = new Vector2(sideMargin, 0);
+        _clip.Position = ArenaFit.Position - _arena.Position;
+        _clip.Size = fitted + 2 * _arena.Position;
         _arena.Scale = new Vector2(scale, scale);
+        _arena.SetBackgroundMargin(scale > 0 ? sideMargin / scale : 0);
 
         PlaceHud();
         QueueRedraw();
@@ -185,12 +225,13 @@ public partial class Main : Control
 
     private void PlaceHud()
     {
-        var sideWidth = _clip.Position.X;
+        var sideWidth = ArenaFit.Position.X;
         var hudWidth = _hud.GetCombinedMinimumSize().X;
+        const float sideHudClearance = 110; // Leave room for edge-wrap sprites before the HUD.
         _hud.ResetSize();
-        _hud.Position = !_classic && sideWidth >= hudWidth + 18
-            ? new Vector2(_clip.GetRect().End.X + 9, _clip.Position.Y + 9)
-            : _clip.Position + new Vector2(9, 9);
+        _hud.Position = !_classic && sideWidth >= hudWidth + 18 + sideHudClearance * _arena.Scale.X
+            ? new Vector2(ArenaFit.End.X + sideWidth - hudWidth - 9, ArenaFit.Position.Y + 9)
+            : ArenaFit.Position + new Vector2(9, 9);
     }
 
     internal void Present()
@@ -215,23 +256,11 @@ public partial class Main : Control
             $"{(_launchMode == LaunchMode.Automatic ? "Auto launch: all" : "Manual: P1-P4  |  Auto: P5-P6")}\n\n" +
             $"P1  {ship.X:F1}, {ship.Y:F1}\n" +
             $"{ship.HeadingDegrees:F1} deg  |  {ship.SpeedUnitsPerSecond:F1} u/s\n" +
-            $"{phase}  |  Energy {ship.Energy}\n\n" +
+            phase + (_arena.Effects.Settings.Enhanced ? "" : $"  |  Energy {ship.Energy}") + "\n\n" +
             "F2 view   F3 HUD\nF4 size + restart   F5 restart\nF6 launch mode   F11 fullscreen" +
             (OS.IsDebugBuild() ? $"\nF7 P1 art: {_arena.HdPreview.Label}" : "");
     }
 
-    public override void _Draw()
-    {
-        DrawRect(new Rect2(Vector2.Zero, Size), _classic ? Colors.Black : new Color("#131e2c"));
-        if (_classic || _clip is null)
-            return;
-
-        var colour = new Color("#2a4157");
-        for (var y = 32; y < Size.Y; y += 48)
-        {
-            DrawLine(new Vector2(0, y), new Vector2(_clip.Position.X, y), colour);
-            DrawLine(new Vector2(_clip.GetRect().End.X, y), new Vector2(Size.X, y), colour);
-        }
-        DrawRect(new Rect2(_clip.Position, _clip.Size).Grow(2), colour, false, 2);
-    }
+    public override void _Draw() =>
+        DrawRect(new Rect2(Vector2.Zero, Size), _classic ? Colors.Black : ArenaView.SpaceColour);
 }

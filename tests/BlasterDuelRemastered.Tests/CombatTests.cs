@@ -97,7 +97,7 @@ public class CombatTests(ITestOutputHelper output)
         owner.Projectiles[0].Fire(210, 691, 0, ShipGeometry.Legacy);
         owner.Projectiles[1].Fire(500, 691, 0, ShipGeometry.Legacy);
         var step = round.Step(default);
-        Assert.Equal(40, step.Ships[1].Energy);
+        Assert.Equal(75, step.Ships[1].Energy);
         Assert.Equal(new ProjectileId(0, 0), Assert.Single(step.CombatEvents).Projectile);
         Assert.All(step.Projectiles, shot => Assert.False(shot.IsActive));
     }
@@ -116,6 +116,7 @@ public class CombatTests(ITestOutputHelper output)
         var round = new RoundSimulation(1, LaunchMode.ManualForHumanSlots);
         Place(round, 0, 100, 200);
         var victim = Place(round, 1, 143, 200);
+        victim.Energy = 50;
         victim.Projectiles[0].Fire(500, 300, 0, ShipGeometry.Remastered);
         var damage = new List<int>();
         var destroyedTick = 0L;
@@ -140,7 +141,7 @@ public class CombatTests(ITestOutputHelper output)
                 }
             }
         }
-        Assert.Equal(new[] { 40, 100 }, damage);
+        Assert.Equal(new[] { 25, 100 }, damage);
         Assert.Equal(6, destroyedTick);
         Assert.InRange(round.Snapshot.Projectiles[2].X, 699.99f, 700.01f);
         var relaunch = round.Step(default(TickInput) with { Slot1 = Fire.Slot0 });
@@ -150,11 +151,44 @@ public class CombatTests(ITestOutputHelper output)
             $"{relaunch.Ships[1].Y:F3}); P2 bolt.x={relaunch.Projectiles[2].X:F3}");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FullHealthShipSurvivesThreeHitsAndIsDestroyedByTheFourth(bool legacy)
+    {
+        var geometry = legacy ? ShipGeometry.Legacy : ShipGeometry.Remastered;
+        var round = new RoundSimulation(1, LaunchMode.ManualForHumanSlots, geometry: geometry);
+        var target = Place(round, 1, 200, 200);
+        var shot = round.ShipAt(0).Projectiles[0];
+        for (var hit = 1; hit <= 4; hit++)
+        {
+            shot.Fire(target.X + geometry.ProjectileOriginOffset.X,
+                target.Y + geometry.ProjectileOriginOffset.Y, 0, geometry);
+            var step = round.Step(default);
+            Assert.False(shot.IsActive);
+            if (hit < 4)
+            {
+                Assert.Equal(CombatEventKind.ProjectileImpact, Assert.Single(step.CombatEvents).Kind);
+                Assert.Equal(100 - hit * 25, step.Ships[1].Energy);
+                Assert.True(step.Ships[1].IsActive);
+                Assert.Empty(step.Explosions);
+            }
+            else
+            {
+                Assert.Equal(new[] { CombatEventKind.ProjectileImpact, CombatEventKind.ExplosionActivated,
+                    CombatEventKind.ShipDestroyed }, step.CombatEvents.Select(item => item.Kind));
+                Assert.Equal(100, step.Ships[1].Energy);
+                Assert.Equal(ShipFlightPhase.WaitingToLaunch, step.Ships[1].Phase);
+                Assert.Single(step.Explosions);
+            }
+        }
+    }
+
     [Fact]
     public void TargetOrderAndImmediateMutationExcludeWaitingLaunchingAndAlreadyDestroyedShips()
     {
         var round = new RoundSimulation(1, LaunchMode.ManualForHumanSlots);
-        Place(round, 1, 200, 200).Energy = 40;
+        Place(round, 1, 200, 200).Energy = 25;
         Place(round, 2, 200, 200);
         var launching = round.ShipAt(4);
         launching.X = launching.Y = 200;
@@ -168,7 +202,7 @@ public class CombatTests(ITestOutputHelper output)
         Assert.Equal(new int?[] { 1, 2 }, snapshot.CombatEvents
             .Where(item => item.Kind == CombatEventKind.ProjectileImpact).Select(item => item.TargetSlot));
         Assert.Equal(ShipFlightPhase.WaitingToLaunch, snapshot.Ships[1].Phase);
-        Assert.Equal(40, snapshot.Ships[2].Energy);
+        Assert.Equal(75, snapshot.Ships[2].Energy);
         Assert.Equal(100, snapshot.Ships[3].Energy);
         Assert.Equal(100, snapshot.Ships[4].Energy);
         Assert.All(snapshot.Projectiles, shot => Assert.False(shot.IsActive));
@@ -227,8 +261,8 @@ public class CombatTests(ITestOutputHelper output)
         var geometry = ShipGeometry.Remastered;
         var one = Place(round, 1, 200, -1);
         round.Step(default); // Makes slot 1's explosion busy before the later kill.
-        Place(round, 1, 200, 200).Energy = 40;
-        Place(round, 2, 400, 200).Energy = 40;
+        Place(round, 1, 200, 200).Energy = 25;
+        Place(round, 2, 400, 200).Energy = 25;
         round.ShipAt(0).Projectiles[0].Fire(216, 217, 0, geometry);
         one.Projectiles[0].Fire(416, 217, 0, geometry);
         var step = round.Step(default);

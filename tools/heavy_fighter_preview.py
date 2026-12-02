@@ -40,6 +40,16 @@ REFERENCES = [
     ("vanguard-fighter", "Vanguard Fighter_ Twin Blue Thrusters-6.webp", VANGUARD, 724, (124, 886, 1072, False), False),
 ]
 
+# Outlet centers in nose-up reference coordinates, including the rotated Strike.
+OUTLETS = {
+    "heavy-fighter": ((590, 935), (859, 935)),
+    "strike-fighter": ((609, 976), (832, 976)),
+    "stealth-interceptor": ((695, 811), (841, 811)),
+    "experimental-fighter": ((605, 841), (844, 841)),
+    "advanced-fighter": ((590, 893), (864, 893)),
+    "vanguard-fighter": ((601, 911), (849, 911)),
+}
+
 
 def premultiply(image):
     channels = np.asarray(image, dtype=np.float32) / 255
@@ -76,13 +86,17 @@ def extract_layers(reference, rim, axis, exhaust, upside_down):
     return tuple(layer.transpose(Image.Transpose.ROTATE_180) for layer in layers) if upside_down else layers
 
 
+def registration(size):
+    scale = min(720 / size[0], 540 / size[1])
+    width, height = (round(value * scale) for value in size)
+    return (width, height), ((800 - width) // 2, 35 + (540 - height) // 2)
+
+
 def frame_canvas(image):
-    # One scale and registration for all layers and frames.
-    scale = min(720 / image.width, 540 / image.height)
-    width, height = round(image.width * scale), round(image.height * scale)
-    scaled = image.convert("RGBa").resize((width, height), Image.Resampling.LANCZOS).convert("RGBA")
+    size, offset = registration(image.size)
+    scaled = image.convert("RGBa").resize(size, Image.Resampling.LANCZOS).convert("RGBA")
     canvas = Image.new("RGBA", SOURCE_SIZE)
-    canvas.paste(scaled, ((800 - width) // 2, 35 + (540 - height) // 2))
+    canvas.paste(scaled, offset)
     return premultiply(canvas)
 
 
@@ -123,13 +137,36 @@ def project(layers, angle):
     return tuple(sample(layer, x + PIVOT[0], y) for layer in layers)
 
 
-def render(reference, spec):
-    hull, exhaust = map(frame_canvas, extract_layers(reference, *spec[2:]))
+def render(reference, spec, separate_exhaust=False):
+    matte_spec = (spec[2], spec[3], None if separate_exhaust else spec[4], spec[5])
+    hull, exhaust = map(frame_canvas, extract_layers(reference, *matte_spec))
     for index in range(17):
         angle = math.radians((index - 8) * MAX_ROLL / 8)
         armor, glow = project((hull, exhaust), angle)
         composed = armor + glow * (1 - armor[..., 3:])
         yield straight(composed).convert("RGBa").resize(FRAME_SIZE, Image.Resampling.LANCZOS).convert("RGBA")
+
+
+def outlet_rows(slug, source_size):
+    size, offset = registration(source_size)
+    pivot_height = relief(0, PIVOT[1])
+    for index in range(17):
+        angle = math.radians((index - 8) * MAX_ROLL / 8)
+        sin, cos = math.sin(angle), math.cos(angle)
+
+        def point(px, py):
+            x = px * size[0] / source_size[0] + offset[0] - PIVOT[0]
+            y = py * size[1] / source_size[1] + offset[1]
+            z = relief(x, y) - pivot_height
+            return (PIVOT[0] + x * cos + z * sin) * .3, (y + .32 * (x * sin + z * (1 - cos))) * .3
+
+        row = []
+        for px, py in OUTLETS[slug]:
+            start = point(px, py)
+            end = point(px, py + 28)
+            angle_from_aft = math.atan2(start[0] - end[0], end[1] - start[1])
+            row.extend((*start, angle_from_aft))
+        yield ",".join(f"{value:.5f}" for value in row)
 
 
 def contact_sheet(frames):
@@ -145,19 +182,22 @@ def contact_sheet(frames):
     return sheet
 
 
-def write_ship(output, source, spec):
+def write_ship(output, source, spec, separate_exhaust):
     slug = spec[0]
     with Image.open(source) as reference:
         expected = (1536, 1024) if slug == "stealth-interceptor" else SOURCE
         if reference.size != expected:
             raise ValueError(f"{slug} traced matte requires a {expected[0]} x {expected[1]} reference")
-        frames = list(render(reference.convert("RGBA"), spec))
+        frames = list(render(reference.convert("RGBA"), spec, separate_exhaust))
     atlas, light, dark = pack_frames(frames)
     frame_dir = output / "frames" / slug
     frame_dir.mkdir(parents=True)
     for index, frame in enumerate(frames):
         frame.save(frame_dir / f"{slug}-{index:02d}.png")
     atlas.save(output / f"{slug}-atlas.png")
+    if separate_exhaust:
+        (output / f"{slug}-atlas.exhaust.csv").write_text(
+            "\n".join(outlet_rows(slug, expected)) + "\n", encoding="ascii")
     for name, image in (("contact", contact_sheet(frames)), ("light", light), ("dark", dark)):
         image.save(output / f"{slug}-{name}.png")
 
@@ -168,6 +208,7 @@ def main():
     inputs.add_argument("--reference", type=Path, help="Heavy Fighter only")
     inputs.add_argument("--references", type=Path, help="directory with the six supplied WebP files")
     parser.add_argument("--output", type=Path, required=True, help="new directory outside the repository")
+    parser.add_argument("--separate-exhaust", action="store_true", help="output hull-only atlases and banked outlet coordinates")
     args = parser.parse_args()
     output = args.output.resolve()
     if output.is_relative_to(ROOT) or ROOT.is_relative_to(output) or output.exists():
@@ -178,7 +219,7 @@ def main():
         if not source.is_file():
             parser.error(f"missing supplied artwork: {source}")
     for source, spec in zip(sources, specs):
-        write_ship(output, source, spec)
+        write_ship(output, source, spec, args.separate_exhaust)
     print(output)
 
 

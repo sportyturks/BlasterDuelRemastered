@@ -31,7 +31,9 @@ internal sealed class HdShipPreview
     internal static readonly Rect2 LocalRect = new(-PixelPivot, FrameSize);
 
     private readonly ImageTexture?[] _atlases = new ImageTexture?[Art.Length];
+    private readonly HdEngineExhaust?[] _exhaust = new HdEngineExhaust?[Art.Length];
     private string? _singleAtlasLabel;
+    internal float ReferenceScale { get; set; } = 1.29f;
     internal ShipArt Selected { get; private set; }
     internal bool IsReferenceFleet { get; private set; }
     internal int CycleLength => IsReferenceFleet ? 1 + Art.Length - (int)ShipArt.Heavy : (int)ShipArt.Heavy;
@@ -50,6 +52,8 @@ internal sealed class HdShipPreview
             _singleAtlasLabel = label;
             var atlas = LoadAtlas(absolutePath);
             _atlases[(int)ShipArt.LightInterceptor] = atlas;
+            if (atlas is not null && label == "Heavy Fighter")
+                _exhaust[(int)ShipArt.LightInterceptor] = HdEngineExhaust.Load(absolutePath, ShipArt.Heavy);
             if (selectOnLoad && atlas is not null)
                 Selected = ShipArt.LightInterceptor;
         }
@@ -69,18 +73,24 @@ internal sealed class HdShipPreview
             return;
         IsReferenceFleet = true;
         for (var index = (int)ShipArt.Heavy; index < Art.Length; index++)
-            _atlases[index] = LoadAtlas(Path.Combine(directory, Art[index].File));
+        {
+            var path = Path.Combine(directory, Art[index].File);
+            _atlases[index] = LoadAtlas(path);
+            if (_atlases[index] is not null)
+                _exhaust[index] = HdEngineExhaust.Load(path, (ShipArt)index);
+        }
         if (startWithHeavy && _atlases[(int)ShipArt.Heavy] is not null)
             Selected = ShipArt.Heavy;
     }
 
     internal ImageTexture? AtlasFor(int slot) => _atlases[(int)ArtFor(slot)];
+    internal HdEngineExhaust? ExhaustFor(int slot) => _exhaust[(int)ArtFor(slot)];
 
     private ShipArt ArtFor(int slot) => slot == 0 ? Selected :
         IsReferenceFleet ? (ShipArt)((int)ShipArt.Heavy + slot) : ShipArt.Procedural;
 
     internal float ScaleFor(int slot) => ArtFor(slot) >= ShipArt.Heavy ||
-        (slot == 0 && Selected == ShipArt.LightInterceptor && _singleAtlasLabel == "Heavy Fighter") ? 1.15f : 1f;
+        (slot == 0 && Selected == ShipArt.LightInterceptor && _singleAtlasLabel == "Heavy Fighter") ? ReferenceScale : 1f;
 
     private static ImageTexture? LoadAtlas(string absolutePath)
     {

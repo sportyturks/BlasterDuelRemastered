@@ -1,6 +1,6 @@
 # Migration roadmap
 
-**Status:** M1–M3 are accepted. M4 combat is the baseline for M4.5 HD ship previews. **M4.5B is implemented; developer visual acceptance is pending.** M5 has not started. Outstanding controller and display checks are listed below.
+**Status:** M1–M3 are accepted. M4 combat is the baseline for M4.5. **M4.5B is accepted; M4.5C is implemented and awaiting developer visual acceptance.** M5 has not started. Outstanding controller and display checks are listed below.
 
 The first playable build is **M3 local flight**. It does not depend on weapons, AI, or league completion. Follow the [target architecture](target-architecture.md), the [gameplay specification](gameplay-specification.md), and the [behaviour register](legacy-behavior-register.md). File names below are proposed.
 
@@ -107,4 +107,10 @@ The [development preview](asset-migration.md#m45b-original-preview-designs) adds
 
 Validation passed: 90 xUnit cases, the atlas generation test for all 51 frames, Godot startup, two 361-callback flight smokes, two 1,440-callback full-set combat smokes (default and 30 FPS), and a 720-callback missing-atlas smoke. Combat and bank-frame traces matched per geometry across art choices, frame caps, and fallback.
 
-The [six-ship reference fleet](asset-migration.md#six-ship-reference-fleet) extends that preview to all six slots, with F7 cycling P1 and a shared 15% visual-only enlargement for all six reference ships. Verified all 102 frame regions and transparent margins, both 361-callback flight smokes, and matching combat and banking traces across both 2,520-callback fleet runs (default and 30 FPS) and the 720-callback procedural fallback run. Visual acceptance remains pending.
+The [six-ship reference fleet](asset-migration.md#six-ship-reference-fleet) extends that preview to all six slots, with F7 cycling P1 and a shared 15% visual-only enlargement for all six reference ships. Verified all 102 frame regions and transparent margins, both 361-callback flight smokes, and matching combat and banking traces across both 2,520-callback fleet runs (default and 30 FPS) and the 720-callback procedural fallback run.
+
+The accepted preview retains scale 1.29 and the validated animated exhaust. The previous arena-sized clip cropped sprites in both modes; Modern's decorative outline made the edge more pronounced. Modern now clips horizontally at the view edges and continues the background behind gameplay into the side margins. Classic retains its centered 4:3 clip and black bars. The logical fit, wrap, and Core are unchanged. The developer approved keeping the fleet external for M4.5C; future [packaging and redistribution](asset-migration.md#portable-fleet-proposal-approval-pending) require separate approval.
+
+## M4.5C — Combat effects and impact feedback
+
+Godot renders longer, thinner glowing lasers, confirmed muzzle flashes, impact sparks and ripples, bounded smoke trails, visual recoil, and layered procedural explosions with optional screen shake. No Core changes or physical knockback. See [settings and preview](asset-migration.md#m45c-procedural-combat-effects) and [validation](testing-strategy.md#m45c-combat-effects-validation). Before acceptance, review readability on all six ships, shield cues, shake comfort, and projectile and particle visibility at both horizontal edges in Modern and Classic, at both geometry sizes, windowed and fullscreen.

@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 using BlasterDuelRemastered.Core;
 using Godot;
 
-internal sealed class CombatSmoke(Main host, bool expectHd, bool expectHdSet)
+internal sealed class CombatSmoke(Main host, bool expectHd, bool expectHdSet, bool expectExhaust)
 {
     private const int RunLength = 180;
     private readonly RoundSnapshot[] _baseline = new RoundSnapshot[RunLength];
@@ -15,11 +15,14 @@ internal sealed class CombatSmoke(Main host, bool expectHd, bool expectHdSet)
     private int _fired;
     private int _impacts;
     private int _destroyed;
+    private int _explosions;
     private ulong _previousFrame;
     private ulong _previousProcessFrame;
     private bool _batchedCallbacks;
     private bool _finished;
     private bool _sawBank;
+    private bool _sawLaunchBoost;
+    private bool _sawCruise;
     private int RunsPerPreset => expectHdSet ? host.Arena.HdPreview.CycleLength : 2;
 
     internal bool TryPrepare(out TickInput commands)
@@ -49,10 +52,13 @@ internal sealed class CombatSmoke(Main host, bool expectHd, bool expectHdSet)
             if (!Require(preview.CycleIndex == run % RunsPerPreset &&
                 AtlasMatchesSelection() && CheckAtlasRegions() &&
                 (!preview.IsReferenceFleet || !expectHdSet ||
-                    preview.ScaleFor(0) == (preview.CycleIndex == 0 ? 1f : 1.15f) &&
+                    preview.ScaleFor(0) == (preview.CycleIndex == 0 ? 1f : preview.ReferenceScale) &&
                     Enumerable.Range(1, 5).Select(preview.AtlasFor).Distinct().Count() == 5 &&
                     Enumerable.Range(1, 5).All(slot => preview.AtlasFor(slot) is not null &&
-                        preview.ScaleFor(slot) == 1.15f)),
+                        preview.ScaleFor(slot) == preview.ReferenceScale)) &&
+                (!expectExhaust || preview.IsReferenceFleet &&
+                    (preview.ExhaustFor(0) is not null) == (preview.CycleIndex != 0) &&
+                    Enumerable.Range(1, 5).All(slot => preview.ExhaustFor(slot) is not null)),
                 "HD art cycle, slot assignment, scale, availability or regions failed."))
                 return false;
             host.SetClassic(false);
@@ -100,6 +106,21 @@ internal sealed class CombatSmoke(Main host, bool expectHd, bool expectHdSet)
             return;
         var ship = snapshot.Ships[0];
         _sawBank |= ship.BankFrame != 8;
+        if (expectExhaust)
+        {
+            foreach (var state in snapshot.Ships)
+            {
+                var thrust = HdEngineExhaust.Thrust(state, snapshot);
+                var destroyed = snapshot.CombatEvents.Any(item => item.ShipSlot == state.Slot &&
+                    item.Kind is CombatEventKind.ShipDestroyed or CombatEventKind.BoundaryCrash);
+                if (!Require(!(destroyed || state.SpeedUnitsPerSecond <= 0 ||
+                        state.Phase == ShipFlightPhase.WaitingToLaunch) || thrust == 0,
+                    "Exhaust visible while stationary, waiting, or destroyed."))
+                    return;
+                _sawLaunchBoost |= state.Phase == ShipFlightPhase.Launching && thrust > 1;
+                _sawCruise |= state.IsActive && thrust == 1;
+            }
+        }
         var artScale = host.Arena.HdPreview.ScaleFor(0);
         var hd = HdShipPreview.Transform(ship, geometry, artScale);
         var expectedPivot = new Vector2(ship.X + 30, ship.Y + 26);
@@ -128,15 +149,27 @@ internal sealed class CombatSmoke(Main host, bool expectHd, bool expectHdSet)
             if (item.Kind == CombatEventKind.ProjectileFired) _fired++;
             if (item.Kind == CombatEventKind.ProjectileImpact) _impacts++;
             if (item.Kind == CombatEventKind.ShipDestroyed) _destroyed++;
+            if (item.Kind == CombatEventKind.ExplosionActivated) _explosions++;
         }
-        if (!Require(host.Arena.ConsumedEventCount == _events,
-                "Physics event delivery or read-only presentation failed."))
+        var effects = host.Arena.Effects;
+        var localPivot = new Vector2(30, 26);
+        var fitPivot = host.GetGlobalTransform() * (host.ArenaFit.Position + localPivot * host.Arena.Scale);
+        if (!Require(host.Arena.ConsumedEventCount == _events &&
+                effects.Count(CombatEventKind.ProjectileFired) == _fired &&
+                effects.Count(CombatEventKind.ProjectileImpact) == _impacts &&
+                effects.Count(CombatEventKind.ExplosionActivated) == _explosions &&
+                effects.ShakeOffset.Length() <= effects.Settings.ShakeDistance + .001f &&
+                (effects.Settings.Shake || effects.ShakeOffset == Vector2.Zero) &&
+                (effects.Settings.Enhanced || effects.ParticleCount == 0 && effects.BurstCount == 0) &&
+                fitPivot.IsEqualApprox(host.Arena.ToGlobal(localPivot)),
+                "Combat event delivery, effect switches, or unshaken coordinate mapping failed."))
             return;
 
         _step++;
         if (index != RunLength - 1)
             return;
-        if (!Require(_fired > 0 && _impacts > 0 && _destroyed > 0 && _sawBank,
+        if (!Require(_fired > 0 && _impacts > 0 && _destroyed > 0 && _sawBank &&
+                     (!expectExhaust || _sawLaunchBoost && _sawCruise),
                 $"Scenario lacked coverage: fired {_fired}, impacts {_impacts}, destroyed {_destroyed}."))
             return;
         GD.Print($"Combat {snapshot.Geometry.Width}x{snapshot.Geometry.Height} {host.Arena.HdPreview.Label}: " +
@@ -145,8 +178,9 @@ internal sealed class CombatSmoke(Main host, bool expectHd, bool expectHdSet)
             GD.Print($"Combat trace SHA-256: {Convert.ToHexString(SHA256.HashData(
                 JsonSerializer.SerializeToUtf8Bytes(_baseline.Select(step => step with { RoundId = 0 }).ToArray(),
                     CombatSmokeJsonContext.Default.RoundSnapshotArray)))}");
-        _events = _fired = _impacts = _destroyed = 0;
+        _events = _fired = _impacts = _destroyed = _explosions = 0;
         _sawBank = false;
+        _sawLaunchBoost = _sawCruise = false;
         if (_step != 2 * RunsPerPreset * RunLength)
             return;
         if (!Require(Engine.MaxFps != 30 || _batchedCallbacks, "30 FPS run did not exercise batched physics callbacks."))

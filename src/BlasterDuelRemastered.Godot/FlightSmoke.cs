@@ -110,10 +110,18 @@ internal sealed class FlightSmoke(Main host)
                 host.Layout(size);
                 var clip = host.ArenaClip;
                 var arena = host.Arena;
-                var fit = clip.GetRect();
+                var fit = host.ArenaFit;
+                var clipRect = clip.GetRect();
+                var leftEdge = new Vector2(fit.Position.X - 1, fit.GetCenter().Y);
+                var rightEdge = new Vector2(fit.End.X + 1, fit.GetCenter().Y);
+                var expectSideVisibility = !classic && fit.Position.X > 1;
                 var localPoint = new Vector2(412, 277);
                 var expectedPoint = fit.Position + localPoint * arena.Scale;
                 if (!Require(host.IsClassic == classic && clip.ClipContents && arena.GetParent() == clip
+                    && clipRect.Position.IsEqualApprox(classic ? fit.Position : new Vector2(0, fit.Position.Y))
+                    && clipRect.Size.IsEqualApprox(classic ? fit.Size : new Vector2(size.X, fit.Size.Y))
+                    && clipRect.HasPoint(leftEdge) == expectSideVisibility
+                    && clipRect.HasPoint(rightEdge) == expectSideVisibility
                     && fit.GetCenter().IsEqualApprox(size / 2)
                     && Mathf.IsEqualApprox(fit.Size.Aspect(), 4f / 3)
                     && fit.Size.X <= size.X + 0.001f && fit.Size.Y <= size.Y + 0.001f
