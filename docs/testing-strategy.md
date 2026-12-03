@@ -94,3 +94,18 @@ Each compares per-step Core state, AI observations and ordered events with stand
 Both ten-minute simulated battles and two 2,400-tick mixed-roster fixtures replayed exactly for the same seeds and commands. This establishes repeatability in the tested environment, not cross-platform bitwise equality or parity with the original RNG.
 
 **M5 acceptance:** The developer's manual gameplay testing passed. The acceptance recheck passed all **127 xUnit cases**, including the original 92 regression cases and the deterministic AI replay cases. The previously validated Godot replay results above remain the baseline. Advanced AI, difficulty levels, predictive aiming, projectile evasion and tactical improvements are deferred to M8.
+
+## M6 league validation
+
+The build passed with zero warnings/errors. All **139 xUnit cases** passed (127 retained and 12 new), as did the Python artwork suite and Godot startup, flight, combat, effects, audio/haptics, and AI checks. The continuous-mode combat and AI traces matched all four accepted hashes at default and capped 30 FPS.
+
+```sh
+godot --headless --path src/BlasterDuelRemastered.Godot res://main.tscn -- --league-smoke
+godot --headless --max-fps 30 --path src/BlasterDuelRemastered.Godot res://main.tscn -- --league-smoke --no-audio --no-vibration --no-enhanced-effects --no-screen-shake
+```
+
+The league smoke uses six AI ships, a five-point round target and a two-point league target. It compares tick state, ordered events and results against standalone Core in both geometry presets while toggling Modern and Classic. It covers active restart, ignored end-phase restart, next round, new league, duplicate progression requests and synthetic keyboard/controller confirm edges. It also checks that the live scoreboard stays visible through flyout, the dedicated screen shows standings and the correct action at completion, and the live scoreboard returns when play resumes.
+
+With two-hit league damage, all 140 xUnit cases passed. The fixed 30 FPS league smoke completed nine rounds over 8,179 callbacks, ending the 36 × 27 league after six rounds and the 60 × 45 league after three. Continuous combat and AI hashes stayed unchanged. Effects and audio smokes verify maximum flames and smoke after the first surviving league hit, shooter audio without firing vibration, victim-only hit vibration and stronger destruction vibration.
+
+**Developer acceptance (2026-12-03):** M6 is accepted as the current baseline and may be revisited later. Physical controller vibration testing remains deferred.

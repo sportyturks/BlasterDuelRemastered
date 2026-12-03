@@ -11,6 +11,10 @@ public partial class Main : Control
     private LocalInput _input = null!;
     internal const LaunchMode DefaultLaunchMode = LaunchMode.ManualForHumanSlots;
     private RoundSimulation _round = null!;
+    private MatchSession? _match;
+    private MatchHud? _matchHud;
+    private LeagueSmoke? _leagueSmoke;
+    private bool _continueQueued;
     private RoundRoster _roster;
     private uint _aiSeed;
     private LaunchMode _launchMode = DefaultLaunchMode;
@@ -33,8 +37,10 @@ public partial class Main : Control
     private bool _showAi;
     internal Rect2 ArenaFit { get; private set; }
 
-    internal RoundSnapshot Snapshot => _round.Snapshot;
-    internal AiDecisionState? AiDecision(int slot) => _round.GetAiDecision(slot);
+    internal RoundSnapshot Snapshot => _match?.Snapshot.Round ?? _round.Snapshot;
+    internal MatchSnapshot? Match => _match?.Snapshot;
+    internal AiDecisionState? AiDecision(int slot) =>
+        _match is null ? _round.GetAiDecision(slot) : _match.GetAiDecision(slot);
     internal bool IsClassic => _classic;
     internal Control ArenaClip => _clip;
     internal ArenaView Arena => _arena;
@@ -56,11 +62,27 @@ public partial class Main : Control
         var flightSmoke = userArgs.Contains("--flight-smoke");
         var combatSmoke = userArgs.Contains("--combat-smoke");
         var aiSmoke = OS.IsDebugBuild() && userArgs.Contains("--ai-smoke") && !flightSmoke && !combatSmoke;
+        var continuous = flightSmoke || combatSmoke || aiSmoke || userArgs.Contains("--continuous");
+        var leagueSmoke = !continuous && OS.IsDebugBuild() && userArgs.Contains("--league-smoke");
         var humans = ReadUnsigned(userArgs, "--humans=", 1, TickInput.PlayerSlotCount);
-        _roster = flightSmoke || combatSmoke ? RoundRoster.LegacyPrototype : new RoundRoster(aiSmoke ? 0 : (int)humans);
+        _roster = flightSmoke || combatSmoke ? RoundRoster.LegacyPrototype :
+            new RoundRoster(aiSmoke || leagueSmoke ? 0 : (int)humans);
         _aiSeed = ReadUnsigned(userArgs, "--ai-seed=", 1, uint.MaxValue);
         _showAi = OS.IsDebugBuild() && userArgs.Contains("--ai-hud");
-        _round = CreateRound(1);
+        if (continuous)
+            _round = CreateRound(1);
+        else
+        {
+            var rules = leagueSmoke ? LeagueSmoke.Rules : new ScoringRules(
+                (int)ReadUnsigned(userArgs, "--kill-reward=", 2, 5, 1),
+                (int)ReadUnsigned(userArgs, "--death-penalty=", 1, 5),
+                (int)ReadUnsigned(userArgs, "--round-target=", 8, 99, 5),
+                (int)ReadUnsigned(userArgs, "--league-target=", 6, 99, 1));
+            _match = new(_roster, rules, _aiSeed, _launchMode, _geometry);
+            _matchHud = new MatchHud(GetNode<PanelContainer>("Scoreboard"), GetNode<Control>("ResultsScreen"));
+            if (leagueSmoke)
+                _leagueSmoke = new(this, _aiSeed);
+        }
         _input = new(_roster.HumanCount);
         const string audioArg = "--legacy-audio=";
         var audioPath = userArgs.FirstOrDefault(arg => arg.StartsWith(audioArg, StringComparison.Ordinal));
@@ -71,6 +93,7 @@ public partial class Main : Control
         _arena.Effects.Settings = new()
         {
             Enhanced = !userArgs.Contains("--no-enhanced-effects"),
+            MaximumDamageEffectsOnHit = !continuous,
             Shake = !userArgs.Contains("--no-screen-shake")
         };
         if (_arena.Effects.Settings.Enhanced)
@@ -145,7 +168,7 @@ public partial class Main : Control
                 RequestExit(1);
                 return;
             }
-            if (_combatSmoke is null && _aiSmoke is null)
+            if (_combatSmoke is null && _aiSmoke is null && _leagueSmoke is null)
                 RequestExit();
         }
         GD.Print($"Flight prototype ready: {Engine.PhysicsTicksPerSecond} physics ticks/s.");
@@ -168,8 +191,18 @@ public partial class Main : Control
     public override void _Input(InputEvent input)
     {
         if (!_acceptInput || _exiting)
+        {
+            _input.ObserveConfirmRelease(input);
             return;
+        }
+        var confirm = _input.IsFreshConfirm(input);
         _input.ReadEvent(input);
+        if (confirm && Match?.Phase == RoundPhase.Results)
+        {
+            QueueContinue();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (input is not InputEventKey { Pressed: true, Echo: false } key)
             return;
 
@@ -178,10 +211,10 @@ public partial class Main : Control
             case Key.F2: SetClassic(!_classic); break;
             case Key.F3: _hud.Visible = !_hud.Visible; break;
             case Key.F4: QueueGeometryToggle(); break;
-            case Key.F5: _restartQueued = true; break;
+            case Key.F5: QueueRestart(); break;
             case Key.F6:
                 _launchMode = _launchMode == LaunchMode.Automatic ? DefaultLaunchMode : LaunchMode.Automatic;
-                _restartQueued = true;
+                QueueRestart();
                 break;
             case Key.F7 when OS.IsDebugBuild():
                 _arena.HdPreview.Cycle();
@@ -206,19 +239,35 @@ public partial class Main : Control
         if (_combatSmoke is not null && !_combatSmoke.TryPrepare(out commands))
             return;
 
+        _leagueSmoke?.BeforePhysics();
+        if (_continueQueued)
+        {
+            if (_match?.Continue(_launchMode, _geometry, commands) == true)
+                _arena.ResetCombatEffects();
+            _continueQueued = false;
+        }
         if (_restartQueued)
         {
-            _round = CreateRound(checked(Snapshot.RoundId + 1), commands);
-            _arena.ResetCombatEffects();
+            if (_match is null)
+            {
+                _round = CreateRound(checked(Snapshot.RoundId + 1), commands);
+                _arena.ResetCombatEffects();
+            }
+            else if (_match.RestartRound(_launchMode, _geometry, commands))
+                _arena.ResetCombatEffects();
             _restartQueued = false;
         }
         var previous = Snapshot;
-        var snapshot = _round.Step(commands);
-        _arena.ConsumeCombatEvents(previous, snapshot, delta);
-        _feedback?.Consume(snapshot, delta);
+        var snapshot = _match is null ? _round.Step(commands) : _match.Step(commands).Round;
+        if (previous.Tick != snapshot.Tick)
+        {
+            _arena.ConsumeCombatEvents(previous, snapshot, delta);
+            _feedback?.Consume(snapshot, delta);
+        }
         _smoke?.AfterPhysics();
         _combatSmoke?.AfterPhysics();
         _aiSmoke?.AfterPhysics();
+        _leagueSmoke?.AfterPhysics();
     }
 
     private RoundSimulation CreateRound(long id, TickInput held = default) =>
@@ -230,7 +279,17 @@ public partial class Main : Control
             Present();
     }
 
-    internal void QueueRestart() => _restartQueued = true;
+    internal void QueueRestart()
+    {
+        if (Match is null or { Phase: RoundPhase.Active })
+            _restartQueued = true;
+    }
+
+    internal void QueueContinue()
+    {
+        if (Match?.Phase == RoundPhase.Results)
+            _continueQueued = true;
+    }
 
     internal void QueueGeometryToggle()
     {
@@ -281,14 +340,14 @@ public partial class Main : Control
         return fallback;
     }
 
-    private static uint ReadUnsigned(string[] args, string prefix, uint fallback, uint maximum)
+    private static uint ReadUnsigned(string[] args, string prefix, uint fallback, uint maximum, uint minimum = 0)
     {
         if (args.FirstOrDefault(arg => arg.StartsWith(prefix, StringComparison.Ordinal)) is not { } option)
             return fallback;
         if (uint.TryParse(option[prefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var value) &&
-            value <= maximum)
+            value >= minimum && value <= maximum)
             return value;
-        GD.PushWarning($"Ignoring {prefix}: expected an integer from 0 to {maximum}.");
+        GD.PushWarning($"Ignoring {prefix}: expected an integer from {minimum} to {maximum}.");
         return fallback;
     }
 
@@ -332,6 +391,8 @@ public partial class Main : Control
     {
         var snapshot = Snapshot;
         _arena.Present(snapshot);
+        if (_match is not null)
+            _matchHud!.Present(_match.Snapshot, _match.Rules, ArenaFit, _classic);
         if (!_hud.Visible)
             return;
         var ship = snapshot.Ships[0];
@@ -357,10 +418,10 @@ public partial class Main : Control
     }
 
     private string AiDiagnostics() =>
-        $"\n\n{_roster.HumanCount} human / {_roster.AiCount} AI  |  Seed {_aiSeed}\n" +
+        $"\n\n{_roster.HumanCount} human / {_roster.AiCount} AI  |  Seed {Match?.AiSeed ?? _aiSeed}\n" +
         string.Join("\n", Enumerable.Range(0, RoundRoster.ShipCount).Select(slot =>
         {
-            var label = _round.GetAiDecision(slot) switch
+            var label = AiDecision(slot) switch
             {
                 { IsRallying: true } rally => $"AI rally ({rally.TargetX:0}, {rally.TargetY:0})",
                 { TargetSlot: int target } => $"AI tracking P{target + 1}",

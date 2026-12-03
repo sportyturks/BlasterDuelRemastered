@@ -6,7 +6,10 @@ public sealed class RoundSimulation
     private readonly EnemyAi?[]? _ai;
     private readonly ShipGeometry _geometry;
     private readonly RoundCombat _combat;
+    private readonly RoundScoring? _scoring;
+    private readonly Action<ShipState> _onCrash;
     private TickInput _heldInput;
+    private int _endUpdates;
 
     public RoundSimulation(long roundId, LaunchMode launchMode = LaunchMode.Automatic,
         TickInput heldInput = default, ShipGeometry? geometry = null, RoundRoster? roster = null, uint aiSeed = 1)
@@ -16,7 +19,7 @@ public sealed class RoundSimulation
     }
 
     internal RoundSimulation(long roundId, LaunchMode launchMode, TickInput heldInput, ShipGeometry? geometry,
-        RoundRoster roster, Func<uint> draw)
+        RoundRoster roster, Func<uint> draw, RoundScoring? scoring = null)
     {
         if (launchMode is not (LaunchMode.Automatic or LaunchMode.ManualForHumanSlots))
         {
@@ -24,7 +27,9 @@ public sealed class RoundSimulation
         }
         _heldInput = heldInput;
         _geometry = geometry ?? ShipGeometry.Remastered;
-        _combat = new RoundCombat(_geometry);
+        _combat = scoring is null ? new RoundCombat(_geometry) : new RoundCombat(_geometry, projectileDamage: 50);
+        _scoring = scoring;
+        _onCrash = ship => _combat.OnCrash(ship, _scoring);
         Roster = roster;
         if (roster.AiCount != 0)
             _ai = new EnemyAi?[_ships.Length];
@@ -46,8 +51,16 @@ public sealed class RoundSimulation
 
     public RoundSnapshot Step(TickInput input)
     {
+        if (_scoring?.Phase == RoundPhase.Results)
+            return Snapshot;
         var tick = checked(Snapshot.Tick + 1);
         _combat.BeginStep();
+        _scoring?.BeginStep();
+        if (_scoring is { Phase: not RoundPhase.Active } ending)
+        {
+            AdvanceEnding(ending);
+            return Snapshot = Capture(Snapshot.RoundId, tick, input);
+        }
         for (var slot = 0; slot < Roster.HumanCount; slot++)
         {
             var ship = ShipAt(slot);
@@ -78,7 +91,12 @@ public sealed class RoundSimulation
 
         ShipBanking.Advance(_ships, tick);
         _combat.AdvanceEffects(tick);
-        _combat.ResolveCollisions(_ships);
+        _combat.ResolveCollisions(_ships, _scoring);
+        if (_scoring?.Phase == RoundPhase.Slowdown)
+        {
+            Drift();
+            return Snapshot = Capture(Snapshot.RoundId, tick, input);
+        }
         var (durationChecks, fallbackTrials) = _ai is null ? default : SimulationTiming.AiDeadlines(tick);
         foreach (var ship in _ships)
         {
@@ -90,13 +108,61 @@ public sealed class RoundSimulation
                 if (decision.Fire)
                     _combat.TryFire(ship);
             }
-            ShipFlight.Advance(ship, ArenaRules.Legacy, _combat.OnCrash);
-            foreach (var projectile in ship.Projectiles)
-                projectile.Advance(ArenaRules.Legacy, _geometry);
+            ShipFlight.Advance(ship, ArenaRules.Legacy, _onCrash);
+            MoveProjectiles(ship);
         }
 
         Snapshot = Capture(Snapshot.RoundId, tick, input);
         return Snapshot;
+    }
+
+    private void AdvanceEnding(RoundScoring scoring)
+    {
+        if (scoring.Phase == RoundPhase.Slowdown)
+        {
+            Drift();
+            if (_endUpdates++ < SimulationTiming.RoundEndWaitSteps)
+                return;
+            scoring.Transition(RoundPhase.Flyout, MatchEventKind.Flyout);
+            foreach (var ship in _ships)
+            {
+                ship.AuthorizeLaunch();
+                ship.IsActive = true;
+                ship.X = ArenaRules.FlyoutStartX;
+                ship.Y = ArenaRules.FirstFlyoutY + ArenaRules.FlyoutSpacingY * ship.Slot;
+                ship.Heading = 0;
+                ship.LegacySpeed = scoring.FlyoutSpeed(ship.Slot);
+                MoveUncontrolled(ship);
+            }
+            return;
+        }
+
+        var finished = false;
+        foreach (var ship in _ships)
+        {
+            finished |= _ships.All(pilot => ArenaRules.Legacy.HasReachedFlyoutEdge(pilot.X));
+            MoveUncontrolled(ship);
+        }
+        if (finished)
+            scoring.Transition(RoundPhase.Results, MatchEventKind.Completed);
+    }
+
+    private void Drift()
+    {
+        foreach (var ship in _ships)
+            MoveUncontrolled(ship);
+    }
+
+    private void MoveUncontrolled(ShipState ship)
+    {
+        ShipFlight.AdvancePosition(ship);
+        MoveProjectiles(ship);
+    }
+
+    private void MoveProjectiles(ShipState ship)
+    {
+        foreach (var projectile in ship.Projectiles)
+            projectile.Advance(ArenaRules.Legacy, _geometry);
     }
 
     private RoundSnapshot Capture(long roundId, long tick, TickInput input)

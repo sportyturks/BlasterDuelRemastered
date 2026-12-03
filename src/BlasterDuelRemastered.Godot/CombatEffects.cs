@@ -259,6 +259,8 @@ internal sealed partial class CombatEffects
     {
         if (!Settings.Enhanced || !ship.IsActive || ship.Energy is <= 0 or >= 100 || !_ships[ship.Slot].Damaged)
             return 0;
+        if (Settings.MaximumDamageEffectsOnHit)
+            return 3;
         return ship.Energy switch
         {
             <= 25 => 3,

@@ -15,6 +15,7 @@ internal sealed class LocalInput(int humanCount = TickInput.PlayerSlotCount)
     ];
 
     private readonly HashSet<Key> _heldKeys = [];
+    private readonly HashSet<int> _heldConfirmPads = [];
     private readonly int?[] _devices = new int?[humanCount];
     private readonly PadState[] _pads = new PadState[TickInput.PlayerSlotCount];
     private readonly bool[] _usingKeyboard = new bool[TickInput.PlayerSlotCount];
@@ -24,6 +25,8 @@ internal sealed class LocalInput(int humanCount = TickInput.PlayerSlotCount)
 
     internal void ConnectionChanged(long device, bool connected)
     {
+        if (!connected)
+            _heldConfirmPads.Remove((int)device);
         var existingSlot = Array.IndexOf(_devices, (int?)device);
         if (!connected && existingSlot >= 0)
         {
@@ -43,6 +46,26 @@ internal sealed class LocalInput(int humanCount = TickInput.PlayerSlotCount)
     {
         _heldKeys.Clear();
         Array.Clear(_pads);
+    }
+
+    internal bool IsFreshConfirm(InputEvent input)
+    {
+        if (input is InputEventKey { Pressed: true, Echo: false } key)
+            return (key.PhysicalKeycode is Key.N or Key.Enter or Key.KpEnter) && !_heldKeys.Contains(key.PhysicalKeycode);
+        if (input is not InputEventJoypadButton { ButtonIndex: JoyButton.A } pad)
+            return false;
+        if (!pad.Pressed)
+        {
+            ObserveConfirmRelease(pad);
+            return false;
+        }
+        return _heldConfirmPads.Add(pad.Device) && (humanCount == 0 || Array.IndexOf(_devices, (int?)pad.Device) >= 0);
+    }
+
+    internal void ObserveConfirmRelease(InputEvent input)
+    {
+        if (input is InputEventJoypadButton { ButtonIndex: JoyButton.A, Pressed: false } pad)
+            _heldConfirmPads.Remove(pad.Device);
     }
 
     internal void ReadEvent(InputEvent input)

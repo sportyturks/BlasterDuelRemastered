@@ -4,6 +4,7 @@ public static class SimulationTiming
 {
     public const int TicksPerSecond = 60;
     public const double StepSeconds = 1.0 / TicksPerSecond;
+    internal const int RoundEndWaitSteps = 90;
 
     internal const int LegacyCounterLength = 31;
     // Ten legacy cycles (310 updates) map to exactly 279 fixed steps.

@@ -99,18 +99,17 @@ internal static class CombatAudioSmoke
         Check(audio.LaserVoice(0)!.Starts == 1 && audio.LaserVoice(1)!.Starts == 1 &&
             audio.LaserVoice(0)!.Player.Playing && audio.LaserVoice(1)!.Player.Playing &&
             audio.LaserVoice(0)!.Pan < 0 && audio.LaserVoice(1)!.Pan > 0 &&
-            starts.Select(pulse => pulse.Device).SequenceEqual(new[] { 9, 3 }) &&
-            starts.All(pulse => pulse.Duration == .04f), "overlap, panning, deduplication and fire pulses");
+            starts.Count == 0, "overlap, panning and deduplication without firing vibration");
         Step(fire, hit);
         Check(audio.LaserVoice(0)!.Starts == 2 && audio.LaserVoice(0)!.Player.MaxPolyphony == 1 &&
-            starts.Count == 3 && starts[^1].Device == 3 && starts[^1].Duration == .12f,
-            "retrigger same voice; stronger hit overrides fire without stacking");
+            starts.Count == 1 && starts[^1].Device == 3 && starts[^1].Duration == .12f,
+            "retrigger same voice and vibrate only the pilot who was hit");
         Step(hit, death, blast);
-        Check(starts.Count == 4 && starts[^1].Device == 3 && starts[^1].Duration == .30f &&
+        Check(starts.Count == 2 && starts[^1].Device == 3 && starts[^1].Duration == .30f &&
             audio.LaunchVoice(1)!.Starts == 2 && audio.ExplosionVoice(0)!.Starts == 1,
             "destruction, automatic relaunch, and one confirmed explosion");
         Step(crash);
-        Check(audio.ExplosionVoice(0)!.Starts == 1 && audio.LaunchVoice(1)!.Starts == 3 && starts.Count == 4,
+        Check(audio.ExplosionVoice(0)!.Starts == 1 && audio.LaunchVoice(1)!.Starts == 3 && starts.Count == 2,
             "suppressed crash blast stays silent, relaunch still plays, repeated pulse is bounded");
         Step(blast, blast, blast, blast);
         Check(Enumerable.Range(0, CombatAudio.ExplosionVoiceLimit).Select(audio.ExplosionVoice)
@@ -118,10 +117,13 @@ internal static class CombatAudioSmoke
         Check(starts.All(pulse => pulse.Weak is >= 0 and <= 1 && pulse.Strong is >= 0 and <= 1 &&
             pulse.Duration <= .30f), "haptic amplitudes and durations are bounded");
 
+        var hitOnP1 = hit with { ShipSlot = 1, TargetSlot = 0 };
+        Step(hitOnP1);
+        Check(starts.Count == 3 && starts[^1].Device == 9, "P1 hit activates P1 controller");
         using var key = new InputEventKey { PhysicalKeycode = Key.Up, Pressed = true };
         input.ReadEvent(key);
         var before = starts.Count;
-        Step(fire, fire with { ShipSlot = 4 });
+        Step(death with { ShipSlot = 0 }, death with { ShipSlot = 4 });
         Check(starts.Count == before && input.FeedbackDevice(0) is null && input.FeedbackDevice(4) is null,
             "keyboard and automatic-only slots do not vibrate");
         router.StopDevice(3);

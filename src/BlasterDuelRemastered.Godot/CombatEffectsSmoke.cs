@@ -88,6 +88,16 @@ internal static class CombatEffectsSmoke
             return trial.SmokeEmitted;
         }).ToArray();
         Check(rates.SequenceEqual(new[] { 7, 18, 28 }), "thin, medium, and thick smoke emission over one second");
+        var leagueEffects = new CombatEffects { Settings = new() { MaximumDamageEffectsOnHit = true } };
+        var firstHit = (ShipSnapshot[])ships.Clone();
+        firstHit[1] = firstHit[1] with { Energy = 50 };
+        leagueEffects.Consume(1, 1, geometry, ships, previousShots, firstHit, new[] { hit }, step);
+        Check(leagueEffects.DamageTier(firstHit[1]) == 3, "first league hit starts maximum flames");
+        for (var frame = 2; frame <= 60; frame++)
+            leagueEffects.Consume(1, frame, geometry, firstHit, previousShots, firstHit, Array.Empty<CombatEvent>(), step);
+        Check(leagueEffects.SmokeEmitted == rates[^1], "first league hit emits maximum smoke");
+        leagueEffects.Consume(1, 61, geometry, firstHit, previousShots, ships, new[] { hit, death }, step);
+        Check(leagueEffects.DamageTier(firstHit[1]) == 0, "lethal hit clears attached damage effects");
         Check(previousShots[0].Bounds == bounds, "unchanged projectile bounds");
         Push(damage, damage);
         Check(effects.Recoil(1).Length() is > 0 and < 5, "smooth recoil recovery");

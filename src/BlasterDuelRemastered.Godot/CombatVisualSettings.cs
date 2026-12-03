@@ -1,6 +1,7 @@
 internal sealed record CombatVisualSettings
 {
     internal bool Enhanced { get; init; } = true;
+    internal bool MaximumDamageEffectsOnHit { get; init; }
     internal bool Shake { get; init; } = true;
     internal float LaserLength { get; init; } = 1.25f;
     internal float LaserWidth { get; init; } = .48f;

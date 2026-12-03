@@ -8,7 +8,7 @@ using Godot;
 internal sealed class CombatFeedback(CombatAudio audio, LocalInput input, float rumbleStrength,
     Action<int, float, float, float> startVibration, Action<int> stopVibration)
 {
-    private enum Pulse { Fire = 1, Hit, Destroyed }
+    private enum Pulse { Hit = 1, Destroyed }
     private readonly Dictionary<int, (Pulse Priority, double Ends)> _pulses = new();
     private int _launching;
     private long _round = -1;
@@ -40,7 +40,6 @@ internal sealed class CombatFeedback(CombatAudio audio, LocalInput input, float 
             {
                 case CombatEventKind.ProjectileFired:
                     audio.Laser(item.ShipSlot, item.X);
-                    Vibrate(item.ShipSlot, Pulse.Fire);
                     break;
                 case CombatEventKind.ProjectileImpact when item.TargetSlot is int target &&
                     (destroyed & (1 << target)) == 0:
@@ -81,7 +80,6 @@ internal sealed class CombatFeedback(CombatAudio audio, LocalInput input, float 
             return;
         var (weak, strong, duration) = kind switch
         {
-            Pulse.Fire => (.23f, .04f, .04f),
             Pulse.Hit => (.38f, .26f, .12f),
             _ => (.64f, .62f, .30f)
         };

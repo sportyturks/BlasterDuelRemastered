@@ -113,6 +113,8 @@ On later end updates, copy scores to the session record and keep moving without 
 
 Legacy result screens award one league point to every pilot whose final round score meets the target, including AI. Descending league-point sort retains original slot order for equal totals. The qualifying kill, flyout banner and final standings can identify different pilots in edge cases. The remaster keeps session and league data separate from the individual round and finalizes each round in Core, awarding each qualifying pilot **exactly once**. Rendering and result screen entry never award points. (`UC_A2_states.cpp:1503–1515,1591–1606,1682–1694,1765–1780`.)
 
+**M6 remaster:** League play is the default. Each projectile hit deals 50 damage: the first hit leaves 50 energy and starts maximum smoke and flames when enhanced effects are enabled; the second destroys the ship. `--continuous` preserves the earlier four-hit combat and graduated damage effects. Controller vibration in both modes responds to taking a hit or dying, not firing. The deciding tick still resolves every ordered collision, but skips the subsequent AI, wrap, crash and launch phase when a qualifying shot was confirmed. Later ticks accept no combat input and allow existing shots to move and retire without damage. The flyout banner names the last qualifying shooter; the results award points from final scores. A latched league-results route can therefore end a league without a champion if nobody meets the league target.
+
 ## xUnit characterization fixtures
 
 Use explicit tick input and controlled random streams. Assert discrete outcomes exactly; compare floats with a stated tolerance against a named reference trace. Keep legacy characterization separate from tests of approved 60 Hz conversions.

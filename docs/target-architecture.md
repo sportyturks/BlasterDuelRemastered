@@ -1,6 +1,6 @@
 # Target architecture
 
-**Status:** Approved in Phase 1E. M5 AI is implemented and awaiting gameplay acceptance. The component table describes the target architecture; scoring and session management remain future work.
+**Status:** Approved in Phase 1E. M5 AI and M6 scoring and session management are developer-accepted.
 
 Keep the existing three projects. **Core** owns gameplay state and rules and depends only on .NET. **Godot** references Core and owns physics scheduling, input mapping, scenes, layout, rendering, audio, and platform services. **Tests** references Core and owns xUnit rule fixtures and replay tooling. No ECS, dependency injection container, native extension, or network framework.
 
@@ -14,7 +14,7 @@ Keep the existing three projects. **Core** owns gameplay state and rules and dep
 | Ship state and flight helpers | Anchor, heading, launch state, energy, bank frame and stored bounds. Spawn, steer, launch, wrap, crash and reset at the documented update points. | Internal operations; read-only pose and view state in output. |
 | Projectile slots and combat helpers | Two reusable slots per ship, fired state, age and stored integer bounds. Handle fire eligibility, ordered inclusive AABB collisions, damage, shot retirement, and respawn. | Internal helpers. Preserve first-use invalid state separately from defined stale reuse. Do not use Godot physics or swept collision. |
 | `RoundRoster`, `EnemyAi`, `RandomSource` | Core owns slot roles and one round-local gameplay RNG. Each AI owns target, duration, rally, aim and shoot state. `RoundSimulation` schedules decisions and stores the emitted turn on the ship for next-step steering. | The legacy policy reads ordered ship state and emits a `PlayerCommand`, without performing combat, movement or presentation work. Inject raw draws for tests. The debug HUD reads value-only diagnostics without stepping the simulation. No policy hierarchy or cosmetic RNG coupling. |
-| Scoring and completion | Round owns scores, route, banner, slowdown, flyout and the explosion lifetime that can affect scoring. Session applies each eligible league award once for the completed round. | Read-only `RoundOutcome` and standings. No public `AwardPoints` call. |
+| Scoring and completion | `RoundScoring` handles score changes at the ordered collision/crash resolution points; `RoundSimulation` owns the slowdown and flyout motion. `MatchSession` finalizes the completed round and applies each eligible league award once. | `MatchSnapshot` and `RoundOutcome` expose detached standings and phase events. The existing `RoundSnapshot` and continuous-combat constructor remain unchanged for compatibility. No public `AwardPoints` call. |
 | Snapshot and events | Read-only poses, frame indices, shield, scores and explosion state; ordered step events for accepted fire, impact, launch and completion. | Return stable values; repeated reads cannot drain events, mutate state or consume RNG. |
 | Test replay | Initial rules/roster, round identity, tick-indexed inputs and versioned seed or scripted draws. Compare tick state, ordered events and outcomes. | In-memory xUnit helper. No persisted replay or sync format in the initial migration. |
 

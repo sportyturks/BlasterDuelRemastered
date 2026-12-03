@@ -10,10 +10,9 @@ public readonly record struct CombatEvent(
 
 public readonly record struct ExplosionSnapshot(int OwnerSlot, float X, float Y, int Frame, bool IsBusy);
 
-internal sealed class RoundCombat(ShipGeometry geometry)
+internal sealed class RoundCombat(ShipGeometry geometry, int projectileDamage = 25)
 {
     internal const int SecondaryGate = 18;
-    private const int Damage = 25;
     private readonly ExplosionSnapshot[] _explosions = new ExplosionSnapshot[ArenaRules.ShipSlotCount];
     private readonly List<CombatEvent> _events = [];
 
@@ -41,7 +40,7 @@ internal sealed class RoundCombat(ShipGeometry geometry)
         _events.Add(new(CombatEventKind.ProjectileFired, ship.Slot, fired.X, fired.Y, Projectile: fired.Id));
     }
 
-    internal void ResolveCollisions(ShipState[] ships)
+    internal void ResolveCollisions(ShipState[] ships, RoundScoring? scoring = null)
     {
         foreach (var owner in ships)
         {
@@ -60,11 +59,15 @@ internal sealed class RoundCombat(ShipGeometry geometry)
                     _events.Add(new(CombatEventKind.ProjectileImpact, owner.Slot,
                         target.X + dx, target.Y + dy, target.Slot, shot.Id));
                     projectile.Retire();
-                    target.Energy -= Damage;
+                    target.Energy -= projectileDamage;
                     if (target.Energy <= 0)
                     {
                         ActivateExplosion(owner.Slot, target);
                         Destroy(target);
+                        scoring?.Penalise(target.Slot);
+                        if (scoring?.CreditKill(owner.Slot) == true)
+                            foreach (var ship in ships)
+                                ship.LegacySpeed = 0.5f;
                     }
                     break;
                 }
@@ -77,17 +80,22 @@ internal sealed class RoundCombat(ShipGeometry geometry)
 
                 _events.Add(new(CombatEventKind.ShipContact, owner.Slot, owner.X, owner.Y, target.Slot));
                 ActivateExplosion(owner.Slot, owner);
+                scoring?.Penalise(target.Slot);
+                scoring?.Penalise(owner.Slot);
                 Destroy(owner);
                 Destroy(target);
             }
         }
     }
 
-    internal void OnCrash(ShipState ship)
+    internal void OnCrash(ShipState ship, RoundScoring? scoring = null)
     {
         _events.Add(new(CombatEventKind.BoundaryCrash, ship.Slot, ship.X, ship.Y));
         if (!_explosions[ship.Slot].IsBusy)
+        {
+            scoring?.Penalise(ship.Slot);
             ActivateExplosion(ship.Slot, ship);
+        }
     }
 
     internal void AdvanceEffects(long tick)
