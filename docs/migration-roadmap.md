@@ -1,6 +1,6 @@
 # Migration roadmap
 
-**Status:** M1–M3, M4.5B, and M4.5C are accepted. **M4.5D — Audio and Tactile Feedback** is next and has not started. M5 has not started. Further cosmetic refinement and visual balancing are deferred to M8.
+**Status:** M1–M3, M4.5A–D and **M5 — Enemy AI** are accepted. **M6 — Scoring, Round Victories and League Management** is developer-accepted as the current baseline. M7 is approved but has not started; implementation requires M6 to be committed and merged and the M7 branch to be created from that revision.
 
 The first playable build is **M3 local flight**. It does not depend on weapons, AI, or league completion. Follow the [target architecture](target-architecture.md), the [gameplay specification](gameplay-specification.md), and the [behaviour register](legacy-behavior-register.md). File names below are proposed.
 
@@ -10,9 +10,9 @@ The first playable build is **M3 local flight**. It does not depend on weapons, 
 | **M2 — Ship flight** / accepted | Implemented `ShipState`, `ShipFlight`, and isolated `ShipSnapshot` values. Six ships spawn and advance using ordered flight commands, the approved 60 Hz launch conversion, and pre-movement wrap and crash checks. | 49 tests passed, including all 31 M1 cases. The developer accepted the [measured launch differences](simulation-timing.md#m2-launch-comparison); retain the implementation unchanged. See [M2 validation](#m2-validation). |
 | **M3 — Playable local flight** / accepted | `main.tscn` uses `Main.cs` as the round host with `LocalInput.cs` and `ArenaView.cs`. It renders all six ships from Core snapshots and provides Modern/Classic presentation, diagnostics, and restart. `FlightSmoke.cs` checks the same scene with scripted commands. | All 58 xUnit tests and both 361-callback Godot smoke scenarios passed. See [M3 validation and controls](#m3-validation-and-controls) for the outstanding manual checks. |
 | **M4 — Weapons and damage** / M2–M3 | Core `ProjectileState.cs`, `RoundCombat.cs`; Tests `CombatTests.cs`; Godot `CombatSmoke.cs`. Two stable weapon slots per ship, inclusive AABBs, damage, respawn and explosion busy state. See [combat design](combat-design.md) and `weapon.cpp:31–67`. | Ordered traces and approved corrections validated automatically. Developer playtest and acceptance remain pending. |
-| **M5 — Six-ship combat** / M4 | Core `EnemyAi.cs`, `RandomSource.cs` as needed; Tests `AiOrderTests.cs`, `SharedRandomTests.cs`. Fill unused human-capable slots and both permanent AI slots. Reuse gameplay intent values without moving AI ahead of collisions. See [AI spec](gameplay-specification.md#enemy-ai) and `EnemyAI.cpp:63–301`. | Play against AI in a six-ship match. Verify slot identity, sequential observations, next-step turns, rollover, fallback short-circuiting and shared draw order with scripted randomness. Exit with repeatable mixed human/AI combat. |
-| **M6 — Round and league** / M5 | Core `MatchSession.cs`, `RoundOutcome.cs`; Tests `RoundOutcomeTests.cs`, `LeagueTests.cs`. Implement scoring, end wait, flyout and exactly-once awards per [round and league rules](gameplay-specification.md#round-and-league). | Complete a placeholder league. Compare same-step scoring, route precedence, flyout and stable ties; repeated result reads must not award. Verify a new round identity on `Next` without resetting league standings. |
-| **M7 — Complete game flow** / M6 | Godot `AppFlow.cs` and intro, menu/help, settings, pilot selection and results scenes. Preserve [legacy routes](legacy-architecture.md#game-state-transitions); commit selection outside drawing. | Exercise full flow using basic local inputs, including join/back/start, help/resume and results navigation. Exit without adding an unapproved all-ready rule or draw-dependent selection commit. |
+| **M5 — Enemy AI** / accepted | `RoundRoster`, `EnemyAi`, and `RandomSource` implement the approved [AI spec](gameplay-specification.md#enemy-ai). The interactive prototype defaults to 1 human and 5 AI. | Developer gameplay testing passed, as did [all 127 regression cases and deterministic AI replays](testing-strategy.md#m5-ai-validation). |
+| **M6 — Scoring, Round Victories and League Management** / accepted | Core `MatchSession`, `RoundScoring` and `RoundOutcome` implement [round and league rules](gameplay-specification.md#round-and-league). Godot adds a scoreboard and results controls. | See [validation and acceptance](testing-strategy.md#m6-league-validation). |
+| **M7 — Menus, Ship Selection and Complete Game Flow** / merged M6 | Start at the main menu. Add game setup, ship selection, settings, help, credits, pause and results navigation. Commit selection outside drawing; readiness is advisory. | Exercise the full flow with keyboard and controller, including pause/resume and results navigation, without changing Core gameplay. |
 | **M8 — Fidelity** / M7; evidence collection can start earlier | Tests `LegacyTraceTests.cs` and reference fixtures. Compare the [timing and precision expectations](simulation-timing.md#precision-and-regression) at equivalent simulated times and at event boundaries. | Review representative legacy/remaster traces where runtime evidence is available. Exit when material mismatches are resolved, approved, or explicitly marked unverified. No parity claim from static analysis alone. |
 | **M9 — Remaster presentation** / M7–M8 and per-asset clearance | Godot `ShipVisual.cs`, `RoundAudio.cs`, themes and cleared `assets/`; review ships/effects, UI/backgrounds, and audio/packaging separately. Follow [asset migration](asset-migration.md) and the [rights register](asset-rights-register.md). | Check pivots, frame order, filtering, HUD, audio overlap, performance and exports on desktop/Deck. Exit when both modes pass and all shipped assets are cleared or replaced. |
 
@@ -115,4 +115,51 @@ The accepted preview retains scale 1.29 and the validated animated exhaust. The 
 
 The developer accepted the current [visual settings](asset-migration.md#m45c-procedural-combat-effects) as the baseline. Enhanced effects do not change Core gameplay or collision detection. The accepted baseline also includes the separately approved four-hit projectile balance; it changes damage, not collision detection, and applies with effects on or off. See [validation and remaining limitations](testing-strategy.md#m45c-combat-effects-validation). Further cosmetic refinements and visual balancing are deferred to M8.
 
-## M4.5D — Audio and Tactile Feedback (next; not started)
+## M4.5D — Audio and Tactile Feedback (accepted)
+
+The developer manually playtested and accepted the current sound mapping, playback behaviour, and volume settings. The [external combat audio loader](asset-migration.md#audio-mapping) and independently configurable haptics are the baseline. Physical controller vibration testing, permanent audio and HD artwork storage, and audio redistribution clearance are deferred. Further audio balancing, if needed, is deferred to M8. See [validation and remaining checks](testing-strategy.md#m45d-audio-and-haptics-validation).
+
+## M5 — Enemy AI gameplay acceptance
+
+From the repository root, build and launch with Godot .NET:
+
+```sh
+dotnet build BlasterDuelRemastered.sln
+godot --path src/BlasterDuelRemastered.Godot res://main.tscn -- --humans=1  # 1 human, 5 AI (default)
+godot --path src/BlasterDuelRemastered.Godot res://main.tscn -- --humans=2  # 2 human, 4 AI
+godot --path src/BlasterDuelRemastered.Godot res://main.tscn -- --humans=3  # 3 human, 3 AI
+godot --path src/BlasterDuelRemastered.Godot res://main.tscn -- --humans=4  # 4 human, 2 AI
+godot --path src/BlasterDuelRemastered.Godot res://main.tscn -- --humans=0  # observe 6 AI
+```
+
+In a debug build, F8 or `--ai-hud` shows the roster, seed and each slot's AI target or rally point. F3 controls the whole HUD. `--ai-seed=<uint>` selects the replay seed (default `1`); restart reuses it. F6 still toggles manual/automatic launch for humans; AI always auto-launch. Other controls and external asset arguments are unchanged.
+
+The developer's manual gameplay testing passed, and the current AI behaviour is accepted as the baseline. Advanced AI, difficulty levels, predictive aiming, projectile evasion and tactical improvements are deferred to M8. Physical rumble, real-display behaviour and platform parity are not established by automation.
+
+## M6 — League controls
+
+The direct gameplay scene starts a league; normal project startup now opens the M7 menu. The M5 roster, artwork and audio options still work. Add `--continuous` after Godot's `--` for the older unscored prototype. Development scoring options are `--kill-reward=2`, `--death-penalty=1`, `--round-target=8` and `--league-target=6`; the values shown are the defaults.
+
+After the flyout, a dedicated full-screen results view replaces the arena and shows the standings on a cockpit display. Use **N**, **Enter**, or an assigned controller's **south button** to continue or start a new league. In six-AI observation mode, any connected controller can confirm. A held press cannot advance or launch the next manual ship. **F5** restarts only an active round, keeping completed league points, the round number and its seed. **F4/F6** restart during active play; during the ending sequence or results they change the next round's configuration.
+
+## M7 — Menus and game flow
+
+```sh
+dotnet build BlasterDuelRemastered.sln
+godot --path src/BlasterDuelRemastered.Godot
+godot --path src/BlasterDuelRemastered.Godot -- --direct-game --humans=1
+```
+
+In the menu, use D-pad/stick or arrow keys and Tab to navigate, south button or Enter to confirm, and east button or Escape to go back. Player steering and fire bindings select and ready each human pilot independently on the ship screen; controller Start requests league start. During gameplay use Escape/Start to pause; F5 asks before restarting an active round. Leaving an unfinished league requires confirmation. Next Round or Start Another League uses the existing Core session; the rematch retains the same roster, rules and artwork.
+
+Settings live in `user://settings.cfg`. CLI options override saved preferences without writing them back. Display changes require confirmation within 15 seconds. To load local art or audio, use **Settings > Optional Local Assets**, choose an external authorised folder, and apply. Choosing **Remember folder** is optional; Copilot session paths are never saved. The six-atlas PNG/exhaust and WAV formats and existing CLI flags are unchanged. Missing art uses procedural hulls and missing recordings remain silent. Local use does not grant redistribution rights.
+
+## M7.5A — Temporary asteroid arena
+
+The four developer-supplied WebP images are used unchanged in `assets/arena/`. The dimmed starfield is aspect-cropped to fill the arena without tiling. The ceiling is confined to the first 23 logical pixels because the upper anchor crash threshold is at the viewport edge; the lower terrain does not draw above the active ship crash threshold at Y = 660. Neither strip forms a side wall. Modern draws both strips into its side margins; Classic clips to the original arena. The background stays fixed during screen shake.
+
+The Moon stays visible while slowly drifting, and its full disc blocks stars and comet trails. A separate cosmetic random stream controls infrequent comet streaks; both animations freeze when gameplay is paused. The environment is on by default. After Godot's `--`, use `--no-arena-environment` to restore the grid, `--no-moon` to hide the Moon, `--comet-rate=0` to disable animated comets, or `--environment-speed=0` to freeze celestial motion. Rate and speed default to `1` and accept `0–3`; the supplied starfield retains its baked-in streaks.
+
+With enhanced effects enabled, lasers retiring at the ceiling or floor throw smoke, orange sparks and small rock chips from the visible surface. Side exits and ship hits do not trigger this effect. Projectile collision, scoring and audio are unchanged.
+
+New Modern leagues use a fixed **1366 × 768** playfield, with ships wrapping at its actual horizontal edges. New Classic leagues retain **1024 × 768** and the original wrap offsets. The league keeps its chosen arena through resizes, display changes, restarts and rematches; nonmatching window shapes may still show bars. Use `--legacy-arena` after Godot's `--` to force Classic geometry for a direct launch. `--continuous` and the established gameplay smoke fixtures retain the original arena.

@@ -71,7 +71,7 @@ internal sealed partial class CombatEffects
 
     internal static Color LaserColour(int slot) => LaserColours[slot];
 
-    private enum ParticleKind { Smoke, Spark, BlastSpark, NeonSpark, Debris }
+    private enum ParticleKind { Smoke, Spark, BlastSpark, NeonSpark, Debris, RockChip }
     private readonly record struct Particle(ParticleKind Kind, Vector2 At, Vector2 Velocity, Color Colour,
         float Size, float Life, double Birth, float DriftPhase, float Opacity);
     private readonly record struct Burst(CombatEventKind Kind, Vector2 At, Vector2 Direction, Color Colour,
@@ -120,13 +120,13 @@ internal sealed partial class CombatEffects
         }
     }
 
-    internal bool Consume(RoundSnapshot before, RoundSnapshot after, double seconds) =>
+    internal bool Consume(RoundSnapshot before, RoundSnapshot after, double seconds, float stageWidth) =>
         Consume(after.RoundId, after.Tick, after.Geometry, before.Ships, before.Projectiles,
-            after.Ships, after.CombatEvents, seconds);
+            after.Ships, after.CombatEvents, seconds, stageWidth);
 
     internal bool Consume(long round, long tick, ShipGeometry geometry, IReadOnlyList<ShipSnapshot> before,
         IReadOnlyList<ProjectileSnapshot> previousShots, IReadOnlyList<ShipSnapshot> after,
-        IReadOnlyList<CombatEvent> events, double seconds)
+        IReadOnlyList<CombatEvent> events, double seconds, float? stageWidth = null)
     {
         if (round != _round)
         {
@@ -229,7 +229,7 @@ internal sealed partial class CombatEffects
                 continue;
             }
             // Detect the visual discontinuity, not the Core wrap thresholds. Never interpolate particles across it.
-            if (Mathf.Abs(ship.X - before[ship.Slot].X) > ArenaView.LogicalSize.X / 2)
+            if (Mathf.Abs(ship.X - before[ship.Slot].X) > (stageWidth ?? ArenaRules.Legacy.Width) / 2f)
             {
                 WrapResets++;
                 hull.Jolt = Vector2.Zero;
@@ -259,6 +259,8 @@ internal sealed partial class CombatEffects
     {
         if (!Settings.Enhanced || !ship.IsActive || ship.Energy is <= 0 or >= 100 || !_ships[ship.Slot].Damaged)
             return 0;
+        if (Settings.MaximumDamageEffectsOnHit)
+            return 3;
         return ship.Energy switch
         {
             <= 25 => 3,
@@ -288,6 +290,24 @@ internal sealed partial class CombatEffects
             AddParticle(ParticleKind.Spark, at, vector * ((45 + 110 * Random01()) * scale),
                 colour.Lightened(.33f), scale * (1.7f + 2.4f * Random01()), .20f + .27f * Random01());
         }
+
+    }
+
+    internal void SprayRockImpact(Vector2 at, Vector2 normal, float shipScale)
+    {
+        var scale = .65f + .35f * shipScale;
+        Vector2 Eject(float spread) => normal.Rotated((Random01() - .5f) * spread);
+        for (var i = 0; i < 4; i++)
+            AddParticle(ParticleKind.Smoke, at + Eject(2.4f) * 4, Eject(2.2f) * (12 + 25 * Random01()),
+                new Color("#96918c"), (13 + 13 * Random01()) * scale, .55f + .40f * Random01(), opacity: .46f);
+        for (var i = 0; i < 9; i++)
+            AddParticle(ParticleKind.BlastSpark, at, Eject(2.8f) * ((78 + 115 * Random01()) * scale),
+                i % 3 == 0 ? new Color("#ffb556") : new Color("#ff792d"), (1.4f + 1.9f * Random01()) * scale,
+                .18f + .27f * Random01());
+        for (var i = 0; i < 5; i++)
+            AddParticle(ParticleKind.RockChip, at, Eject(2.5f) * ((26 + 61 * Random01()) * scale),
+                new Color("#938677").Darkened(.32f * Random01()), (1.5f + 2.4f * Random01()) * scale,
+                .55f + .45f * Random01(), Random01() * Mathf.Tau);
     }
 
     private void SprayExplosion(Vector2 at, float scale, int multiplier)

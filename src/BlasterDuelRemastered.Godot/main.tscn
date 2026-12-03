@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://d0osy3xrhgcxn" path="res://Main.cs" id="1_ig7tw"]
 [ext_resource type="Script" path="res://ArenaView.cs" id="2_arena"]
+[ext_resource type="Texture2D" path="res://results-cockpit.svg" id="3_cockpit"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hud"]
 content_margin_left = 9.0
@@ -9,6 +10,18 @@ content_margin_top = 8.0
 content_margin_right = 9.0
 content_margin_bottom = 8.0
 bg_color = Color(0.03, 0.06, 0.1, 0.91)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_results"]
+content_margin_left = 28.0
+content_margin_top = 24.0
+content_margin_right = 28.0
+content_margin_bottom = 24.0
+bg_color = Color(0.06, 0.09, 0.15, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.23, 0.35, 0.46, 1)
 
 [node name="Main" type="Control" unique_id=2079925076]
 layout_mode = 3
@@ -27,6 +40,20 @@ mouse_filter = 2
 [node name="Arena" type="Node2D" parent="ArenaClip"]
 script = ExtResource("2_arena")
 
+[node name="Scoreboard" type="PanelContainer" parent="."]
+visible = false
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
+
+[node name="Text" type="RichTextLabel" parent="Scoreboard"]
+custom_minimum_size = Vector2(206, 0)
+mouse_filter = 2
+bbcode_enabled = true
+fit_content = true
+scroll_active = false
+theme_override_font_sizes/normal_font_size = 14
+theme_override_font_sizes/bold_font_size = 14
+
 [node name="Diagnostics" type="PanelContainer" parent="."]
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
@@ -34,3 +61,52 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
 [node name="Text" type="Label" parent="Diagnostics"]
 mouse_filter = 2
 theme_override_font_sizes/font_size = 13
+
+[node name="ResultsScreen" type="ColorRect" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.015, 0.025, 0.05, 1)
+
+[node name="Cockpit" type="TextureRect" parent="ResultsScreen"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("3_cockpit")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Center" type="CenterContainer" parent="ResultsScreen"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Card" type="PanelContainer" parent="ResultsScreen/Center"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_results")
+
+[node name="Text" type="RichTextLabel" parent="ResultsScreen/Center/Card"]
+custom_minimum_size = Vector2(350, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/table_h_separation = 32
+theme_override_constants/table_v_separation = 6
+theme_override_font_sizes/normal_font_size = 18
+theme_override_font_sizes/bold_font_size = 18
+bbcode_enabled = true
+fit_content = true
+scroll_active = false

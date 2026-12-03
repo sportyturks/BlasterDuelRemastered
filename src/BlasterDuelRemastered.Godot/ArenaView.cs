@@ -1,3 +1,4 @@
+#nullable enable
 using System.Collections.Generic;
 using BlasterDuelRemastered.Core;
 using Godot;
@@ -5,6 +6,7 @@ using Godot;
 public partial class ArenaView : Node2D
 {
     internal static readonly Vector2 LogicalSize = new(ArenaRules.Legacy.Width, ArenaRules.Legacy.Height);
+    internal Vector2 StageSize { get; set; } = LogicalSize;
     private static readonly Vector2 Pivot = new(ShipGeometry.AnchorToPivotX, ShipGeometry.AnchorToPivotY);
     private static readonly Vector2[] Hull =
     [
@@ -22,6 +24,7 @@ public partial class ArenaView : Node2D
 
     private RoundSnapshot _snapshot;
     private float _backgroundMargin;
+    internal ArenaEnvironment? Environment { get; set; }
     internal HdShipPreview HdPreview { get; } = new();
     internal CombatEffects Effects { get; } = new();
     private readonly List<CombatFlash> _flashes = [];
@@ -36,8 +39,14 @@ public partial class ArenaView : Node2D
 
     internal void ConsumeCombatEvents(RoundSnapshot before, RoundSnapshot snapshot, double seconds)
     {
-        if (!Effects.Consume(before, snapshot, seconds) || Effects.Settings.Enhanced)
+        if (!Effects.Consume(before, snapshot, seconds, StageSize.X))
             return;
+        if (Effects.Settings.Enhanced)
+        {
+            Environment?.EmitLaserImpacts(before.Projectiles, snapshot.Projectiles, snapshot.CombatEvents,
+                snapshot.Geometry, Effects);
+            return;
+        }
         _flashes.RemoveAll(flash => flash.UntilTick <= snapshot.Tick);
         foreach (var item in snapshot.CombatEvents)
         {
@@ -66,18 +75,22 @@ public partial class ArenaView : Node2D
     internal void SetBackgroundMargin(float margin)
     {
         _backgroundMargin = margin;
+        Environment?.SetMargin(margin);
         QueueRedraw();
     }
 
     public override void _Draw()
     {
         var left = -_backgroundMargin;
-        var right = LogicalSize.X + _backgroundMargin;
-        DrawRect(new Rect2(left, 0, right - left, LogicalSize.Y), SpaceColour);
-        for (var x = Mathf.Floor(left / 64) * 64 + 64; x < right; x += 64)
-            DrawLine(new Vector2(x, 0), new Vector2(x, LogicalSize.Y), Grid, 1);
-        for (var y = 64; y < LogicalSize.Y; y += 64)
-            DrawLine(new Vector2(left, y), new Vector2(right, y), Grid, 1);
+        var right = StageSize.X + _backgroundMargin;
+        if (Environment is null)
+        {
+            DrawRect(new Rect2(left, 0, right - left, LogicalSize.Y), SpaceColour);
+            for (var x = Mathf.Floor(left / 64) * 64 + 64; x < right; x += 64)
+                DrawLine(new Vector2(x, 0), new Vector2(x, LogicalSize.Y), Grid, 1);
+            for (var y = 64; y < LogicalSize.Y; y += 64)
+                DrawLine(new Vector2(left, y), new Vector2(right, y), Grid, 1);
+        }
 
         var geometry = _snapshot.Geometry;
         var enhanced = Effects.Settings.Enhanced;

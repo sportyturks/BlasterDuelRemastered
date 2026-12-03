@@ -189,7 +189,7 @@ internal sealed class CombatSmoke(Main host, bool expectHd, bool expectHdSet, bo
         GD.Print($"Combat smoke passed: {_step} physics callbacks; matching per-preset combat traces across layouts. " +
             $"Batched callbacks: {_batchedCallbacks}. HD {(expectHdSet ? "full art set" :
                 expectHd ? "single atlas" : "missing-asset fallback")}.");
-        host.GetTree().Quit();
+        host.RequestExit();
     }
 
     private bool AtlasMatchesSelection()
@@ -209,11 +209,12 @@ internal sealed class CombatSmoke(Main host, bool expectHd, bool expectHdSet, bo
         {
             _finished = true;
             GD.PushError($"Combat smoke: {message}");
-            host.GetTree().Quit(1);
+            host.RequestExit(1);
         }
         return condition;
     }
 }
 
 [JsonSerializable(typeof(RoundSnapshot[]))]
+[JsonSerializable(typeof(RoundSnapshot))]
 internal sealed partial class CombatSmokeJsonContext : JsonSerializerContext;

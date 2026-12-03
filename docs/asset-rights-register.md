@@ -17,3 +17,5 @@
 The snapshot can inform local comparisons of layout, cropping, animation and playback where the developer is authorized to use it. It is not permission to copy assets into shared builds, publish captures, or distribute the original media. Keep uncleared assets and working masters outside the Godot runtime project and release exports. Use original placeholders until clearance is documented.
 
 Record the source, creator or rights holder, licence or permission, permitted uses, attribution, embedded material, and derivative lineage for each retained item. Source-art reuse and public distribution remain unresolved; this register grants neither.
+
+**M4.5D combat WAVs:** the external loader does not grant clearance. No original recordings were loaded for implementation validation, committed, converted, or included in exports. Opt in only with a directory containing recordings authorised for the intended local use; omit all other files and leave those cues silent. Automated tests use disposable synthetic PCM fixtures only, not replacement game audio.

@@ -7,6 +7,32 @@ public class ArenaRulesTests
     private static ArenaRules Arena => ArenaRules.Legacy;
 
     [Fact]
+    public void WidescreenAlignsWrapFireProjectilesAndFlyoutWithStageEdges()
+    {
+        var stage = ArenaRules.Widescreen;
+        Assert.Equal((1366, 768), (stage.Width, stage.Height));
+        Assert.Equal(0.25f, stage.WrapShipX(1366.25f));
+        Assert.Equal(1365.75f, stage.WrapShipX(-0.25f));
+        Assert.Equal(1200f, stage.WrapShipX(1200f));
+        Assert.True(stage.CanFireAt(1200));
+        Assert.False(stage.CanFireAt(1356));
+        Assert.True(stage.IsProjectileInPlay(1365.75f, 600));
+        Assert.False(stage.IsProjectileInPlay(1366, 600));
+        Assert.False(stage.HasReachedFlyoutEdge(1365.75f));
+        Assert.True(stage.HasReachedFlyoutEdge(1366));
+    }
+
+    [Fact]
+    public void WidescreenLeagueSpreadsSpawnsAndRetainsThemAcrossRestart()
+    {
+        var session = new MatchSession(new RoundRoster(1), arena: ArenaRules.Widescreen);
+        float[] expected = [93, 309, 525, 741, 957, 1173];
+        Assert.Equal(expected, session.Snapshot.Round.Ships.Select(ship => ship.X));
+        Assert.True(session.RestartRound(LaunchMode.ManualForHumanSlots, ShipGeometry.Legacy));
+        Assert.Equal(expected, session.Snapshot.Round.Ships.Select(ship => ship.X));
+    }
+
+    [Fact]
     public void LegacyArenaKeepsLogicalDimensionsAndAllSixSpawns()
     {
         Assert.Equal(1024, Arena.Width);

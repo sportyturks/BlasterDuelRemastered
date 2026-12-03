@@ -4,6 +4,7 @@ public static class SimulationTiming
 {
     public const int TicksPerSecond = 60;
     public const double StepSeconds = 1.0 / TicksPerSecond;
+    internal const int RoundEndWaitSteps = 90;
 
     internal const int LegacyCounterLength = 31;
     // Ten legacy cycles (310 updates) map to exactly 279 fixed steps.
@@ -17,4 +18,16 @@ public static class SimulationTiming
 
     internal static int LegacyCounterAt(long tick) =>
         (int)(tick % LegacyPhaseLength * 10 / 9 % LegacyCounterLength);
+
+    internal static (int DurationChecks, int FireTrials) AiDeadlines(long tick)
+    {
+        var (previous, current) = LegacyUpdatesDue(tick);
+        var checks = 0;
+        for (var update = previous + 1; update <= current; update++)
+        {
+            if (update % LegacyCounterLength % 15 == 0)
+                checks++;
+        }
+        return (checks, current - previous);
+    }
 }

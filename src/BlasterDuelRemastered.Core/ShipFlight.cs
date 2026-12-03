@@ -56,6 +56,11 @@ internal static class ShipFlight
             AdvanceLaunch(ship);
         }
 
+        AdvancePosition(ship);
+    }
+
+    internal static void AdvancePosition(ShipState ship)
+    {
         var distance = (float)(ship.LegacySpeed * StepRatio);
         var radians = ship.Heading * 3.14159 / 180.0;
         ship.X += distance * (float)Math.Cos(radians);
