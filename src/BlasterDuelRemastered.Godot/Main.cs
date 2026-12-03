@@ -1,5 +1,6 @@
 #nullable enable
 
+using System;
 using System.Globalization;
 using System.Linq;
 using BlasterDuelRemastered.Core;
@@ -7,13 +8,19 @@ using Godot;
 
 public partial class Main : Control
 {
-    private readonly LocalInput _input = new();
+    private LocalInput _input = null!;
     internal const LaunchMode DefaultLaunchMode = LaunchMode.ManualForHumanSlots;
-    private RoundSimulation _round = new(1, DefaultLaunchMode);
+    private RoundSimulation _round = null!;
+    private RoundRoster _roster;
+    private uint _aiSeed;
     private LaunchMode _launchMode = DefaultLaunchMode;
     private ShipGeometry _geometry = ShipGeometry.Remastered;
     private FlightSmoke? _smoke;
     private CombatSmoke? _combatSmoke;
+    private AiSmoke? _aiSmoke;
+    private CombatAudio? _audio;
+    private CombatAudio? _audioSmokeFixture;
+    private CombatFeedback? _feedback;
     private Window _window = null!;
     private Control _clip = null!;
     private ArenaView _arena = null!;
@@ -22,9 +29,12 @@ public partial class Main : Control
     private bool _acceptInput = true;
     private bool _restartQueued;
     private bool _classic;
+    private bool _exiting;
+    private bool _showAi;
     internal Rect2 ArenaFit { get; private set; }
 
     internal RoundSnapshot Snapshot => _round.Snapshot;
+    internal AiDecisionState? AiDecision(int slot) => _round.GetAiDecision(slot);
     internal bool IsClassic => _classic;
     internal Control ArenaClip => _clip;
     internal ArenaView Arena => _arena;
@@ -43,6 +53,21 @@ public partial class Main : Control
         _clip = GetNode<Control>("ArenaClip");
         _arena = GetNode<ArenaView>("ArenaClip/Arena");
         var userArgs = OS.GetCmdlineUserArgs();
+        var flightSmoke = userArgs.Contains("--flight-smoke");
+        var combatSmoke = userArgs.Contains("--combat-smoke");
+        var aiSmoke = OS.IsDebugBuild() && userArgs.Contains("--ai-smoke") && !flightSmoke && !combatSmoke;
+        var humans = ReadUnsigned(userArgs, "--humans=", 1, TickInput.PlayerSlotCount);
+        _roster = flightSmoke || combatSmoke ? RoundRoster.LegacyPrototype : new RoundRoster(aiSmoke ? 0 : (int)humans);
+        _aiSeed = ReadUnsigned(userArgs, "--ai-seed=", 1, uint.MaxValue);
+        _showAi = OS.IsDebugBuild() && userArgs.Contains("--ai-hud");
+        _round = CreateRound(1);
+        _input = new(_roster.HumanCount);
+        const string audioArg = "--legacy-audio=";
+        var audioPath = userArgs.FirstOrDefault(arg => arg.StartsWith(audioArg, StringComparison.Ordinal));
+        _audio = new(this, userArgs.Contains("--no-audio") ? null : audioPath?[audioArg.Length..],
+            ReadPercent(userArgs, "--sfx-volume=", .8f));
+        _feedback = new(_audio, _input, userArgs.Contains("--no-vibration") ? 0f :
+            ReadPercent(userArgs, "--rumble-strength=", 1f), Input.StartJoyVibration, Input.StopJoyVibration);
         _arena.Effects.Settings = new()
         {
             Enhanced = !userArgs.Contains("--no-enhanced-effects"),
@@ -82,53 +107,67 @@ public partial class Main : Control
         _hud = GetNode<PanelContainer>("Diagnostics");
         _diagnostics = GetNode<Label>("Diagnostics/Text");
         _window = GetWindow();
+        GetTree().AutoAcceptQuit = false;
+        _window.CloseRequested += RequestWindowClose;
         _acceptInput = _window.HasFocus();
         _window.FocusEntered += OnFocusEntered;
         _window.FocusExited += OnFocusExited;
         foreach (var device in Input.GetConnectedJoypads())
             _input.ConnectionChanged(device, true);
-        Input.JoyConnectionChanged += _input.ConnectionChanged;
+        Input.JoyConnectionChanged += OnJoyConnectionChanged;
         Resized += Relayout;
         _hud.MinimumSizeChanged += PlaceHud;
         Relayout();
         Present();
 
-        if (userArgs.Contains("--flight-smoke"))
+        if (flightSmoke)
             _smoke = new FlightSmoke(this);
-        else if (userArgs.Contains("--combat-smoke"))
+        else if (combatSmoke)
             _combatSmoke = new CombatSmoke(this, userArgs.Contains("--expect-hd"), userArgs.Contains("--expect-hd-set"),
                 userArgs.Contains("--expect-hd-exhaust"));
-        if (OS.IsDebugBuild() && userArgs.Contains("--combat-fx-smoke"))
+        else if (aiSmoke)
+            _aiSmoke = new AiSmoke(this, _aiSeed);
+        var effectsSmoke = userArgs.Contains("--combat-fx-smoke");
+        var audioSmoke = userArgs.Contains("--combat-audio-smoke");
+        if (OS.IsDebugBuild() && (effectsSmoke || audioSmoke))
         {
             try
             {
-                CombatEffectsSmoke.Verify();
+                if (effectsSmoke)
+                    CombatEffectsSmoke.Verify();
+                if (audioSmoke)
+                    _audioSmokeFixture = CombatAudioSmoke.Verify(this);
             }
             catch (System.InvalidOperationException error)
             {
                 GD.PushError(error.Message);
                 SetPhysicsProcess(false);
-                GetTree().Quit(1);
+                RequestExit(1);
                 return;
             }
-            if (_combatSmoke is null)
-                GetTree().Quit();
+            if (_combatSmoke is null && _aiSmoke is null)
+                RequestExit();
         }
         GD.Print($"Flight prototype ready: {Engine.PhysicsTicksPerSecond} physics ticks/s.");
     }
 
     public override void _ExitTree()
     {
+        _aiSmoke?.Dispose();
+        _feedback?.Reset();
+        _audioSmokeFixture?.Dispose();
+        _audio?.Dispose();
         if (_window is null)
             return;
         _window.FocusEntered -= OnFocusEntered;
         _window.FocusExited -= OnFocusExited;
-        Input.JoyConnectionChanged -= _input.ConnectionChanged;
+        _window.CloseRequested -= RequestWindowClose;
+        Input.JoyConnectionChanged -= OnJoyConnectionChanged;
     }
 
     public override void _Input(InputEvent input)
     {
-        if (!_acceptInput)
+        if (!_acceptInput || _exiting)
             return;
         _input.ReadEvent(input);
         if (input is not InputEventKey { Pressed: true, Echo: false } key)
@@ -146,6 +185,9 @@ public partial class Main : Control
                 break;
             case Key.F7 when OS.IsDebugBuild():
                 _arena.HdPreview.Cycle();
+                break;
+            case Key.F8 when OS.IsDebugBuild():
+                _showAi = !_showAi;
                 break;
             case Key.F11:
                 _window.Mode = _window.Mode == Window.ModeEnum.Fullscreen
@@ -166,15 +208,21 @@ public partial class Main : Control
 
         if (_restartQueued)
         {
-            _round = new RoundSimulation(checked(Snapshot.RoundId + 1), _launchMode, commands, _geometry);
+            _round = CreateRound(checked(Snapshot.RoundId + 1), commands);
             _arena.ResetCombatEffects();
             _restartQueued = false;
         }
         var previous = Snapshot;
-        _arena.ConsumeCombatEvents(previous, _round.Step(commands), delta);
+        var snapshot = _round.Step(commands);
+        _arena.ConsumeCombatEvents(previous, snapshot, delta);
+        _feedback?.Consume(snapshot, delta);
         _smoke?.AfterPhysics();
         _combatSmoke?.AfterPhysics();
+        _aiSmoke?.AfterPhysics();
     }
+
+    private RoundSimulation CreateRound(long id, TickInput held = default) =>
+        new(id, _launchMode, held, _geometry, _roster, _aiSeed);
 
     public override void _Process(double delta)
     {
@@ -197,6 +245,52 @@ public partial class Main : Control
     }
 
     private void OnFocusEntered() => _acceptInput = true;
+
+    private void RequestWindowClose() => RequestExit();
+
+    internal void RequestExit(int code = 0)
+    {
+        if (_exiting)
+            return;
+        _exiting = true;
+        SetPhysicsProcess(false);
+        _feedback?.Reset();
+        var tree = GetTree();
+        // Let the audio mixer release stopped playbacks before freeing their buses and streams.
+        if (_audio?.HasVoices == true || _audioSmokeFixture?.HasVoices == true)
+            tree.CreateTimer(.15).Timeout += () => tree.Quit(code);
+        else
+            tree.Quit(code);
+    }
+
+    private void OnJoyConnectionChanged(long device, bool connected)
+    {
+        if (!connected)
+            _feedback?.StopDevice((int)device);
+        _input.ConnectionChanged(device, connected);
+    }
+
+    private static float ReadPercent(string[] args, string prefix, float fallback)
+    {
+        if (args.FirstOrDefault(arg => arg.StartsWith(prefix, StringComparison.Ordinal)) is not { } option)
+            return fallback;
+        if (float.TryParse(option[prefix.Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out var value) &&
+            value is >= 0 and <= 100)
+            return value / 100;
+        GD.PushWarning($"Ignoring {prefix}: expected a percentage between 0 and 100.");
+        return fallback;
+    }
+
+    private static uint ReadUnsigned(string[] args, string prefix, uint fallback, uint maximum)
+    {
+        if (args.FirstOrDefault(arg => arg.StartsWith(prefix, StringComparison.Ordinal)) is not { } option)
+            return fallback;
+        if (uint.TryParse(option[prefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var value) &&
+            value <= maximum)
+            return value;
+        GD.PushWarning($"Ignoring {prefix}: expected an integer from 0 to {maximum}.");
+        return fallback;
+    }
 
     private void OnFocusExited()
     {
@@ -253,13 +347,28 @@ public partial class Main : Control
             $"{Engine.GetFramesPerSecond():F0} FPS  |  {_window.Size.X} x {_window.Size.Y}\n" +
             $"Arena {ArenaRules.Legacy.Width} x {ArenaRules.Legacy.Height}\n" +
             $"Ships {snapshot.Geometry.Width:0} x {snapshot.Geometry.Height:0} ({snapshot.Geometry.Scale:P0})\n" +
-            $"{(_launchMode == LaunchMode.Automatic ? "Auto launch: all" : "Manual: P1-P4  |  Auto: P5-P6")}\n\n" +
+            $"{(_launchMode == LaunchMode.Automatic || _roster.HumanCount == 0 ? "Auto launch: all" : "Manual launch: human pilots")}\n\n" +
             $"P1  {ship.X:F1}, {ship.Y:F1}\n" +
             $"{ship.HeadingDegrees:F1} deg  |  {ship.SpeedUnitsPerSecond:F1} u/s\n" +
             phase + (_arena.Effects.Settings.Enhanced ? "" : $"  |  Energy {ship.Energy}") + "\n\n" +
             "F2 view   F3 HUD\nF4 size + restart   F5 restart\nF6 launch mode   F11 fullscreen" +
-            (OS.IsDebugBuild() ? $"\nF7 P1 art: {_arena.HdPreview.Label}" : "");
+            (OS.IsDebugBuild() ? $"\nF7 P1 art: {_arena.HdPreview.Label}\nF8 AI details" : "") +
+            (_showAi ? AiDiagnostics() : "");
     }
+
+    private string AiDiagnostics() =>
+        $"\n\n{_roster.HumanCount} human / {_roster.AiCount} AI  |  Seed {_aiSeed}\n" +
+        string.Join("\n", Enumerable.Range(0, RoundRoster.ShipCount).Select(slot =>
+        {
+            var label = _round.GetAiDecision(slot) switch
+            {
+                { IsRallying: true } rally => $"AI rally ({rally.TargetX:0}, {rally.TargetY:0})",
+                { TargetSlot: int target } => $"AI tracking P{target + 1}",
+                not null => "AI no target",
+                _ => _roster.IsHuman(slot) ? "Human" : "Passive"
+            };
+            return $"P{slot + 1}  {label}";
+        }));
 
     public override void _Draw() =>
         DrawRect(new Rect2(Vector2.Zero, Size), _classic ? Colors.Black : ArenaView.SpaceColour);

@@ -51,9 +51,13 @@ Legacy references are relative to `.legacy-reference/Assignment4/`.
 
 ## Audio mapping
 
-Use non-positional `AudioStreamPlayer` voices because the visible DirectSound path does not spatialize them. Use a screen music voice that starts at offset zero and stops on exit: menu/settings are one-shot; selection and both results states loop. Give each ship independent launch and laser voices so shared streams can overlap across ships. An accepted fire restarts that ship's laser. Use one shared explosion voice and one laugh voice per round to match the original buffer layout; do not default to unlimited overlapping copies. The legacy `SetVolume(1/100)` requests are not calibrated loudness: return values are ignored and the descriptor does not request volume control. (`UC/UC_CWave.cpp:41–81,88–145`; `Rebel_Ship.cpp:67–72,150–155,231–236`.)
+M4.5D uses independent Godot `AudioStreamPlayer` launch and laser voices per ship, with shared WAV resources and same-ship laser restart. Legacy slot pairs 1–6 are `x-wing/xlaser`, `x-wing/xlaser`, `tlaunch2/lazer2`, `tlaunch2/lazer2`, `tlaunch/lazer3`, and `x-wing/lazer1` (all `.wav`), independent of F7 artwork. `tlaser.wav` is recognised and cached if present, but is not assigned in this six-slot mapping. A bounded four-voice explosion pool replaces the original single shared voice. Per-voice stereo panning is based on logical arena X and limited to ±0.28; gain leaves headroom for all 16 voices. The original `SetVolume(1/100)` requests are not calibrated loudness (`UC/UC_CWave.cpp:41–81,88–145`; `Rebel_Ship.cpp:67–72,150–155,231–236`).
+
+Use `--legacy-audio=/absolute/external/directory` after Godot's `--` **only** for WAVs authorised for local playback. No audio is loaded by default. Names are case-sensitive; missing, unreadable, or unsupported clips warn once per file and remain silent. PCM is loaded without normalisation, trimming, resampling, downmixing, or compression; original files are not changed. `--sfx-volume=80` is the default (0–100), and `--no-audio` disables audio independently. `--rumble-strength=100` is the default (0–100); `--no-vibration` disables haptics independently. No replacement sounds, music, victory laugh, or menu confirmation were added.
 
 Use PCM for cleared short effects initially. The four music WAVs total **109,591,252 bytes**; consider Ogg Vorbis for cleared or replacement music after comparing seams, memory use, and audible differences. No conversion was done.
+
+The loader restores a missing alignment byte after an odd-length final PCM data chunk in memory. This fixes the Godot seek error for `x-wing.wav` without changing the PCM samples or the source file.
 
 ## Runtime structure and open validation
 

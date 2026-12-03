@@ -17,4 +17,16 @@ public static class SimulationTiming
 
     internal static int LegacyCounterAt(long tick) =>
         (int)(tick % LegacyPhaseLength * 10 / 9 % LegacyCounterLength);
+
+    internal static (int DurationChecks, int FireTrials) AiDeadlines(long tick)
+    {
+        var (previous, current) = LegacyUpdatesDue(tick);
+        var checks = 0;
+        for (var update = previous + 1; update <= current; update++)
+        {
+            if (update % LegacyCounterLength % 15 == 0)
+                checks++;
+        }
+        return (checks, current - previous);
+    }
 }

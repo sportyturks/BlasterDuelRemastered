@@ -69,7 +69,7 @@ internal sealed class FlightSmoke(Main host)
             _finished = true;
             GD.Print($"Flight smoke passed: {_callbacks + 1} consecutive 60 Hz callbacks, two matching " +
                 $"{StepsPerRun}-tick remastered traces, and a legacy-geometry restart.");
-            host.GetTree().Quit();
+            host.RequestExit();
             return;
         }
 
@@ -206,7 +206,7 @@ internal sealed class FlightSmoke(Main host)
         {
             _finished = true;
             GD.PushError($"Flight smoke: {message}");
-            host.GetTree().Quit(1);
+            host.RequestExit(1);
         }
         return condition;
     }

@@ -41,6 +41,16 @@ The separately approved four-hit damage rebalance intentionally supersedes the h
 
 Acceptance recheck: both current hashes matched in all four headless procedural runs, across Modern and Classic, with effects and shake enabled or disabled together at default and capped 30 FPS. The full rendered HD matrix above describes the pre-rebalance validation, not a rerun of the final baseline.
 
+## M4.5D audio and haptics validation
+
+Run `godot --headless --path src/BlasterDuelRemastered.Godot res://main.tscn -- --combat-audio-smoke` on a debug build. The smoke uses temporary silent 8-bit mono and 16-bit stereo PCM, then deletes the files. It checks sample format preservation, once-only launch and accepted-shot routing, manual and automatic relaunch, panning, independent overlap, same-ship retrigger, explosion pool capacity, missing/invalid fallback, assigned-device pulses and disconnect/restart cleanup. The expected missing/invalid warnings are part of the test. The haptics backend is simulated, so this is not a controller or speaker test.
+
+Implementation validation: build passed with zero warnings/errors; all 92 xUnit cases, the Python artwork checks, headless startup, and both flight smokes passed. Four headless combat runs (audio and haptics enabled or disabled, default and 30 FPS) matched the accepted four-hit hashes for both geometry presets. A rendered 30 FPS six-ship HD replay with external silent PCM at maximum configured volume also matched both hashes. No physical controller or original WAVs were used in automated validation.
+
+**Developer acceptance:** Manual audio playtesting confirmed that the game sounds good. The current sound mapping, playback behaviour, and volume settings are accepted. Further audio balancing, if needed, is deferred to M8. Permanent audio and HD artwork storage and audio redistribution clearance remain deferred.
+
+**Deferred physical controller checks:** With multiple real controllers, verify fire, hit, and destruction pulses on only the assigned player, keyboard input exclusion, independent rumble disable, and cleanup on disconnect, restart, or exit. Simulated haptics checks do not establish behaviour on physical controllers or target platforms.
+
 For M4, run the combat scenario with and without `--max-fps 30`:
 
 ```sh
@@ -62,3 +72,25 @@ Each invocation runs four 180-tick traces from normal spawns: two presets, each 
 | Legacy behaviour and changes | Keep source-derived characterization, measured legacy observations and approved 60 Hz regression baselines distinct. Compare legacy trajectories at equivalent simulated times and at event boundaries, not at equal tick counts. Record any intentional change with its source reference, prior/proposed outcome, reason, approval and fixture in or alongside the [legacy behaviour register](legacy-behavior-register.md). A passing candidate test is not approval. |
 
 Use the [gameplay fixtures](gameplay-specification.md#xunit-characterization-fixtures) and [timing precision notes](simulation-timing.md#precision-and-regression) rather than rederiving gameplay formulas in tests.
+
+## M5 AI validation
+
+The solution build passed with zero warnings/errors and **127 xUnit cases** (all 92 retained plus 35 AI cases). AI fixtures cover ordered observations, next-step turns, launch and respawn, target/aim/rally boundaries, deadline and draw ordering, all rosters, and seeded replays. The Python artwork suite, Godot startup, flight, effects, and audio/haptics assertions passed. The audio fixture verifies AI cues without AI vibration and a human controller pulse when an AI hits its ship. Both intentional missing/invalid fixture warnings remain expected. An intermittent Godot object-leak warning appeared on synthetic audio-smoke shutdown but did not recur in seven final standalone reruns. No original audio was used in automated testing.
+
+Run the debug AI smoke (six AI, 1,200 ticks per preset; seed defaults to `1`):
+
+```sh
+godot --headless --path src/BlasterDuelRemastered.Godot res://main.tscn -- --ai-smoke
+godot --headless --max-fps 30 --path src/BlasterDuelRemastered.Godot res://main.tscn -- --ai-smoke --no-audio --no-vibration --no-enhanced-effects --no-screen-shake
+```
+
+Each compares per-step Core state, AI observations and ordered events with standalone Core, and checks delivery to visual effects. The two headless runs and a rendered Linux OpenGL run with the external HD fleet, debug AI HUD and temporary silent PCM matched **within each geometry**, while toggling Modern/Classic and layout sizes. The no-AI flight and combat smokes pin the old roster; both current [four-hit combat hashes](#m45c-combat-effects-validation) matched exactly at default and capped 30 FPS.
+
+| Geometry | 1,200-tick Godot AI SHA-256 | 36,000-tick six-AI Core replay: fires / impacts / destructions |
+|---|---|---|
+| 36 × 27 | `BAE4D874C8E45795944B986F437FAA20DE764955B26D9F14910DEB80CE46E18F` | 6,823 / 523 / 705 |
+| 60 × 45 | `A70BB84266FF380E39A17F9F2CC532F28524639F6DA854A059D0AF3CB5AE3CC2` | 6,207 / 1,114 / 1,047 |
+
+Both ten-minute simulated battles and two 2,400-tick mixed-roster fixtures replayed exactly for the same seeds and commands. This establishes repeatability in the tested environment, not cross-platform bitwise equality or parity with the original RNG.
+
+**M5 acceptance:** The developer's manual gameplay testing passed. The acceptance recheck passed all **127 xUnit cases**, including the original 92 regression cases and the deterministic AI replay cases. The previously validated Godot replay results above remain the baseline. Advanced AI, difficulty levels, predictive aiming, projectile evasion and tactical improvements are deferred to M8.

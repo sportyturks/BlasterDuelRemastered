@@ -22,16 +22,19 @@ Phase 1C separates source-confirmed behaviour from approved remaster decisions a
 | Four-hit projectile balance | The remaster deals 25 projectile damage instead of the original 60. A full-health ship survives three hits and is destroyed on the fourth. Ship contact, crashes, and both geometry presets are otherwise unchanged. |
 | Projectile bounds, occupancy, and ground retirement | **Approved for M4, both presets.** Initialize or refresh bounds on accepted fire, derive occupancy from actual slots, and retire idempotently. Strict `y > 690` now applies once after ordered collisions and before movement, independent of targets and owner state. This changes same-tick and ground-edge outcomes relative to the defect-prone source path. |
 | Manual and automatic held fire | **Approved for M4.** A separate active-flight press arms manual held repeat until reset. Automatic mode allows repeat on the first already-active tick without an interlock. Preserve the 300 ms secondary-slot gate as 18 successful movements, not a global cooldown. |
+| M5 AI timing and randomness | **Approved for M5.** Map duration gates and nominal 15 ms fallback trials onto the 60 Hz step. Coalesced trials consume all eligible draws in order but yield at most one fire request. Share one v1 seeded SplitMix64 stream across AI slots; omit legacy cosmetic draws. Preserve modulo sites and short circuits, not the C RNG sequence. F5/F4/F6 restarts reuse the configured seed. |
 | Read-only rendering | Commit selection outside rendering and supply explicit input to Core. Approved: remove render-time gameplay mutation. Not yet approved: change which pilot selections are accepted on a particular user action. |
 | Separate session and round | Core owns round outcome and league awards. Award each eligible pilot exactly once per completed round; result screens report, never award. |
 | Simple ownership and deterministic fixtures | Do not port leaks or uninitialized data. Use explicit lifetimes, deterministic inputs and controlled random streams. No ECS, dependency injection container, unnecessary multithreading, or native C++ extensions. |
+
+The developer accepted the current M5 AI policy after manual gameplay testing. Keep its targeting, steering, cadence and randomness as the baseline. Advanced AI, difficulty levels, predictive aiming, projectile evasion and tactical improvements are deferred to M8; this deferral does not approve any particular change.
 
 ## 3. Undefined behaviour and implementation defects
 
 | Finding | Required handling or candidate correction |
 |---|---|
 | First-use projectile bounds can be uninitialized. Firing/reset does not rebuild the AABB; reused slots can carry stale bounds. (`sprite.cpp:8–19`; `weapon.cpp:31–67`; `888888.cpp:844–849`.) | Never read uninitialized values. A defined invalid-box state until first movement is a candidate for first use. Treat **deterministic stale reuse** separately: refreshing reused bounds on firing would change some hit results and needs approval. |
-| AI aim can divide by zero on axes, and coincident positions can lead to a non-finite result reaching integer conversion. (`EnemyAI.cpp:212–280`.) | Do not reproduce an undefined float-to-integer conversion. A finite guard retaining the last valid aim at coincident positions is a candidate; preserve defined axis/quadrant behaviour in tests rather than silently switching to `atan2`. |
+| AI aim can divide by zero on axes, and coincident positions can lead to a non-finite result reaching integer conversion. (`EnemyAI.cpp:212–280`.) | **Approved for M5:** At coincidence retain the previous aim, or the initial `−1` sentinel. Preserve defined axis/quadrant behaviour; no `atan2` substitution. |
 | Legacy selection writes gameplay records from rendering; result screens award league points on entry. (`UC_A2_states.cpp:481–532,559–760,1503–1515,1682–1694`.) | Remove those side effects under the approved architecture. Characterize selection timing separately; put league award into exactly-once Core finalization. |
 | Application, GUI, projectile, AI, particle and texture ownership defects; early graphics failure can run cleanup before the app object exists. | Do not port these defects. See [Phase 1B ownership findings](legacy-architecture.md#ownership-and-shared-state). |
 
@@ -45,7 +48,7 @@ Document a reference fixture and compare outcomes before adopting any of these c
 |---|---|
 | A winning hit does not end the collision pass; later kills and penalties can disagree with the banner or final standings. (`888888.cpp:791–815,872–944`; `UC_A2_states.cpp:1503–1515,1682–1694`.) | Characterize who qualifies, who is displayed, and which route wins before considering early termination or a different outcome rule. Exactly-once awards alone do not authorize a new winner rule. |
 | Rapid selection, backtracking and Space can produce different legacy records depending on a draw; Space has no global all-ready guard. (`UC_A2_states.cpp:481–532,559–760,966–1046,1320–1396`.) | Commit on an explicit input/update boundary as approved. Do not add a ready requirement or pick new cancellation semantics without approval. |
-| 60 Hz sampling, deadline mapping and shared random draws can alter observable combat. | Compare clocked traces before adopting non-approved cooldown or AI deadline changes, splitting RNG streams, replacing aim/collision algorithms, or changing the lifetime of the scoring-relevant explosion state. |
+| 60 Hz sampling, deadline mapping and shared random draws can alter observable combat. | M5's specific cadence, trial mapping and RNG separation are approved above. Other changes to cadence, aim/collision algorithms or the scoring-relevant explosion lifetime still require characterization and approval. |
 
 ## 5. Remaining runtime validation
 
