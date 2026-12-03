@@ -5,6 +5,7 @@ public sealed class RoundSimulation
     private readonly ShipState[] _ships = new ShipState[ArenaRules.ShipSlotCount];
     private readonly EnemyAi?[]? _ai;
     private readonly ShipGeometry _geometry;
+    private readonly ArenaRules _arena;
     private readonly RoundCombat _combat;
     private readonly RoundScoring? _scoring;
     private readonly Action<ShipState> _onCrash;
@@ -12,14 +13,15 @@ public sealed class RoundSimulation
     private int _endUpdates;
 
     public RoundSimulation(long roundId, LaunchMode launchMode = LaunchMode.Automatic,
-        TickInput heldInput = default, ShipGeometry? geometry = null, RoundRoster? roster = null, uint aiSeed = 1)
+        TickInput heldInput = default, ShipGeometry? geometry = null, RoundRoster? roster = null, uint aiSeed = 1,
+        ArenaRules? arena = null)
         : this(roundId, launchMode, heldInput, geometry, roster ?? RoundRoster.LegacyPrototype,
-            new RandomSource(aiSeed).Next)
+            new RandomSource(aiSeed).Next, arena: arena)
     {
     }
 
     internal RoundSimulation(long roundId, LaunchMode launchMode, TickInput heldInput, ShipGeometry? geometry,
-        RoundRoster roster, Func<uint> draw, RoundScoring? scoring = null)
+        RoundRoster roster, Func<uint> draw, RoundScoring? scoring = null, ArenaRules? arena = null)
     {
         if (launchMode is not (LaunchMode.Automatic or LaunchMode.ManualForHumanSlots))
         {
@@ -27,7 +29,8 @@ public sealed class RoundSimulation
         }
         _heldInput = heldInput;
         _geometry = geometry ?? ShipGeometry.Remastered;
-        _combat = scoring is null ? new RoundCombat(_geometry) : new RoundCombat(_geometry, projectileDamage: 50);
+        _arena = arena ?? ArenaRules.Legacy;
+        _combat = new RoundCombat(_geometry, scoring is null ? 25 : 50, _arena);
         _scoring = scoring;
         _onCrash = ship => _combat.OnCrash(ship, _scoring);
         Roster = roster;
@@ -36,9 +39,9 @@ public sealed class RoundSimulation
         for (var slot = 0; slot < _ships.Length; slot++)
         {
             _ships[slot] = new ShipState(slot,
-                launchMode == LaunchMode.ManualForHumanSlots && roster.IsHuman(slot), _geometry);
+                launchMode == LaunchMode.ManualForHumanSlots && roster.IsHuman(slot), _geometry, _arena);
             if (roster.IsAi(slot))
-                _ai![slot] = new EnemyAi(slot, draw);
+                _ai![slot] = new EnemyAi(slot, draw, _arena);
         }
 
         Snapshot = Capture(roundId, 0, default);
@@ -108,7 +111,7 @@ public sealed class RoundSimulation
                 if (decision.Fire)
                     _combat.TryFire(ship);
             }
-            ShipFlight.Advance(ship, ArenaRules.Legacy, _onCrash);
+            ShipFlight.Advance(ship, _arena, _onCrash);
             MoveProjectiles(ship);
         }
 
@@ -140,7 +143,7 @@ public sealed class RoundSimulation
         var finished = false;
         foreach (var ship in _ships)
         {
-            finished |= _ships.All(pilot => ArenaRules.Legacy.HasReachedFlyoutEdge(pilot.X));
+            finished |= _ships.All(pilot => _arena.HasReachedFlyoutEdge(pilot.X));
             MoveUncontrolled(ship);
         }
         if (finished)
@@ -162,7 +165,7 @@ public sealed class RoundSimulation
     private void MoveProjectiles(ShipState ship)
     {
         foreach (var projectile in ship.Projectiles)
-            projectile.Advance(ArenaRules.Legacy, _geometry);
+            projectile.Advance(_arena, _geometry);
     }
 
     private RoundSnapshot Capture(long roundId, long tick, TickInput input)

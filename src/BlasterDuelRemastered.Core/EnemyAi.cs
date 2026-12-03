@@ -2,7 +2,7 @@ namespace BlasterDuelRemastered.Core;
 
 public readonly record struct AiDecisionState(int? TargetSlot, bool IsRallying, float TargetX, float TargetY);
 
-internal sealed class EnemyAi(int slot, Func<uint> draw)
+internal sealed class EnemyAi(int slot, Func<uint> draw, ArenaRules? arena = null)
 {
     private int _targetSlot = -1;
     private float _aim = -1, _targetX = -1, _targetY = -1;
@@ -115,10 +115,15 @@ internal sealed class EnemyAi(int slot, Func<uint> draw)
         // The original target reset leaves duration alone.
     }
 
-    private void Rally() => Rally(0, ArenaRules.Legacy.Width, ArenaRules.RallyMinY, ArenaRules.RallyMaxYExclusive);
+    private void Rally() => Rally(0, (arena ?? ArenaRules.Legacy).Width, ArenaRules.RallyMinY, ArenaRules.RallyMaxYExclusive);
 
     private void Rally(int minX, int maxX, int minY, int maxY)
     {
+        if (arena == ArenaRules.Widescreen)
+        {
+            minX = Math.Clamp(minX, 0, arena.Width - 1);
+            maxX = Math.Clamp(maxX, minX + 1, arena.Width);
+        }
         _rallying = true;
         _targetX = minX + (int)(draw() % (uint)(maxX - minX));
         _targetY = minY + (int)(draw() % (uint)(maxY - minY));

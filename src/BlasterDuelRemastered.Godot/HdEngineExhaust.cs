@@ -85,13 +85,16 @@ internal sealed class HdEngineExhaust
             ? Mathf.Lerp(.55f, 1.45f, Mathf.Clamp(ship.SpeedUnitsPerSecond / 400f, 0, 1)) : 1f;
     }
 
-    internal void Draw(ArenaView view, ShipSnapshot ship, Transform2D hull, long tick, float thrust, bool glow)
+    internal void Draw(CanvasItem view, ShipSnapshot ship, Transform2D hull, long tick, float thrust, bool glow) =>
+        Draw(view, ship.Slot, ship.BankFrame, hull, tick, thrust, glow);
+
+    internal void Draw(CanvasItem view, int slot, int bankFrame, Transform2D hull, long tick, float thrust, bool glow)
     {
         var plume = _plume ??= CreatePlume();
         for (var engine = 0; engine < 2; engine++)
         {
-            var outlet = _outlets[ship.BankFrame * 2 + engine];
-            var phase = (tick % 120) * (Mathf.Tau / 120) + ship.Slot * 1.29f + engine * .62f;
+            var outlet = _outlets[bankFrame * 2 + engine];
+            var phase = (tick % 120) * (Mathf.Tau / 120) + slot * 1.29f + engine * .62f;
             var length = (13 + 19 * thrust) * _size * (1 + .11f * Mathf.Sin(phase * 9));
             var width = (9 + 4 * thrust) * _size;
             var opacity = Mathf.Clamp(.58f * thrust + .06f * Mathf.Sin(phase * 7), 0, .9f);

@@ -10,7 +10,7 @@ public readonly record struct CombatEvent(
 
 public readonly record struct ExplosionSnapshot(int OwnerSlot, float X, float Y, int Frame, bool IsBusy);
 
-internal sealed class RoundCombat(ShipGeometry geometry, int projectileDamage = 25)
+internal sealed class RoundCombat(ShipGeometry geometry, int projectileDamage = 25, ArenaRules? arena = null)
 {
     internal const int SecondaryGate = 18;
     private readonly ExplosionSnapshot[] _explosions = new ExplosionSnapshot[ArenaRules.ShipSlotCount];
@@ -24,7 +24,7 @@ internal sealed class RoundCombat(ShipGeometry geometry, int projectileDamage = 
 
     internal void TryFire(ShipState ship)
     {
-        if (!ship.IsActive || !ArenaRules.IsWithinFireBounds(ship.X))
+        if (!ship.IsActive || !(arena ?? ArenaRules.Legacy).CanFireAt(ship.X))
             return;
 
         var primary = ship.Projectiles[0];

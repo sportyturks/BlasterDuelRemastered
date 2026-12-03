@@ -6,7 +6,7 @@ using Godot;
 internal sealed class LocalInput(int humanCount = TickInput.PlayerSlotCount)
 {
     private const float StickDeadzone = 0.35f;
-    private static readonly (Key Left, Key Right, Key Fire)[] Keys =
+    internal static readonly (Key Left, Key Right, Key Fire)[] Keys =
     [
         (Key.Left, Key.Right, Key.Up),
         (Key.A, Key.D, Key.W),
@@ -19,6 +19,8 @@ internal sealed class LocalInput(int humanCount = TickInput.PlayerSlotCount)
     private readonly int?[] _devices = new int?[humanCount];
     private readonly PadState[] _pads = new PadState[TickInput.PlayerSlotCount];
     private readonly bool[] _usingKeyboard = new bool[TickInput.PlayerSlotCount];
+    internal int? DeviceFor(int slot) => slot < _devices.Length ? _devices[slot] : null;
+    internal int SlotFor(int device) => Array.IndexOf(_devices, (int?)device);
 
     internal int? FeedbackDevice(int slot) =>
         slot >= 0 && slot < _devices.Length && !_usingKeyboard[slot] ? _devices[slot] : null;

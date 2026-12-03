@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using BlasterDuelRemastered.Core;
@@ -23,6 +24,7 @@ public partial class Main : Control
     private CombatSmoke? _combatSmoke;
     private AiSmoke? _aiSmoke;
     private CombatAudio? _audio;
+    private readonly List<CombatAudio> _retiredAudio = [];
     private CombatAudio? _audioSmokeFixture;
     private CombatFeedback? _feedback;
     private Window _window = null!;
@@ -35,7 +37,13 @@ public partial class Main : Control
     private bool _classic;
     private bool _exiting;
     private bool _showAi;
+    internal LeagueSetup? MenuSetup { get; set; }
+    internal UserSettings? MenuSettings { get; set; }
+    internal LocalInput? MenuInput { get; set; }
+    internal ShipArt[]? MenuArt { get; set; }
+    internal bool MenuOwnsInput => MenuSetup is not null;
     internal Rect2 ArenaFit { get; private set; }
+    internal ArenaRules Stage { get; private set; } = ArenaRules.Legacy;
 
     internal RoundSnapshot Snapshot => _match?.Snapshot.Round ?? _round.Snapshot;
     internal MatchSnapshot? Match => _match?.Snapshot;
@@ -59,37 +67,48 @@ public partial class Main : Control
         _clip = GetNode<Control>("ArenaClip");
         _arena = GetNode<ArenaView>("ArenaClip/Arena");
         var userArgs = OS.GetCmdlineUserArgs();
+        Stage = userArgs.Contains("--legacy-arena") || userArgs.Contains("--continuous") ||
+            userArgs.Any(arg => arg.EndsWith("-smoke", StringComparison.Ordinal) && arg != "--menu-flow-smoke") ||
+            MenuSettings?.Classic == true ? ArenaRules.Legacy : ArenaRules.Widescreen;
+        _arena.StageSize = new(Stage.Width, Stage.Height);
+        _classic = userArgs.Contains("--legacy-arena");
+        if (!userArgs.Contains("--no-arena-environment"))
+            _arena.Environment = new(_arena, userArgs);
         var flightSmoke = userArgs.Contains("--flight-smoke");
         var combatSmoke = userArgs.Contains("--combat-smoke");
         var aiSmoke = OS.IsDebugBuild() && userArgs.Contains("--ai-smoke") && !flightSmoke && !combatSmoke;
         var continuous = flightSmoke || combatSmoke || aiSmoke || userArgs.Contains("--continuous");
         var leagueSmoke = !continuous && OS.IsDebugBuild() && userArgs.Contains("--league-smoke");
         var humans = ReadUnsigned(userArgs, "--humans=", 1, TickInput.PlayerSlotCount);
-        _roster = flightSmoke || combatSmoke ? RoundRoster.LegacyPrototype :
+        _roster = MenuSetup is { } menu ? new RoundRoster(menu.Humans) :
+            flightSmoke || combatSmoke ? RoundRoster.LegacyPrototype :
             new RoundRoster(aiSmoke || leagueSmoke ? 0 : (int)humans);
-        _aiSeed = ReadUnsigned(userArgs, "--ai-seed=", 1, uint.MaxValue);
+        _aiSeed = MenuSetup?.Seed ?? ReadUnsigned(userArgs, "--ai-seed=", 1, uint.MaxValue);
+        _launchMode = MenuSetup?.Launch ?? DefaultLaunchMode;
+        _geometry = MenuSetup?.Geometry ?? ShipGeometry.Remastered;
         _showAi = OS.IsDebugBuild() && userArgs.Contains("--ai-hud");
         if (continuous)
             _round = CreateRound(1);
         else
         {
-            var rules = leagueSmoke ? LeagueSmoke.Rules : new ScoringRules(
+            var rules = MenuSetup?.Rules ?? (leagueSmoke ? LeagueSmoke.Rules : new ScoringRules(
                 (int)ReadUnsigned(userArgs, "--kill-reward=", 2, 5, 1),
                 (int)ReadUnsigned(userArgs, "--death-penalty=", 1, 5),
                 (int)ReadUnsigned(userArgs, "--round-target=", 8, 99, 5),
-                (int)ReadUnsigned(userArgs, "--league-target=", 6, 99, 1));
-            _match = new(_roster, rules, _aiSeed, _launchMode, _geometry);
+                (int)ReadUnsigned(userArgs, "--league-target=", 6, 99, 1)));
+            _match = new(_roster, rules, _aiSeed, _launchMode, _geometry, Stage);
             _matchHud = new MatchHud(GetNode<PanelContainer>("Scoreboard"), GetNode<Control>("ResultsScreen"));
             if (leagueSmoke)
                 _leagueSmoke = new(this, _aiSeed);
         }
-        _input = new(_roster.HumanCount);
+        _input = MenuInput ?? new(_roster.HumanCount);
         const string audioArg = "--legacy-audio=";
         var audioPath = userArgs.FirstOrDefault(arg => arg.StartsWith(audioArg, StringComparison.Ordinal));
-        _audio = new(this, userArgs.Contains("--no-audio") ? null : audioPath?[audioArg.Length..],
-            ReadPercent(userArgs, "--sfx-volume=", .8f));
-        _feedback = new(_audio, _input, userArgs.Contains("--no-vibration") ? 0f :
-            ReadPercent(userArgs, "--rumble-strength=", 1f), Input.StartJoyVibration, Input.StopJoyVibration);
+        var settings = MenuSettings;
+        CreateFeedback(settings is null ? userArgs.Contains("--no-audio") ? null : audioPath?[audioArg.Length..] :
+            settings.Sound ? settings.Audio : null, settings?.Volume ?? ReadPercent(userArgs, "--sfx-volume=", .8f),
+            settings is null ? userArgs.Contains("--no-vibration") ? 0f : ReadPercent(userArgs, "--rumble-strength=", 1f) :
+            settings.Vibration ? settings.Rumble : 0f);
         _arena.Effects.Settings = new()
         {
             Enhanced = !userArgs.Contains("--no-enhanced-effects"),
@@ -103,7 +122,17 @@ public partial class Main : Control
         const string heavyArg = "--heavy-fighter-atlas=";
         const string fleetArg = "--reference-fleet=";
         const string scaleArg = "--hd-scale=";
-        if (OS.IsDebugBuild())
+        if (settings is not null)
+        {
+            _classic |= settings.Classic;
+            _arena.Effects.Settings = settings.Effects with { MaximumDamageEffectsOnHit = true };
+            _arena.HdPreview.ReferenceScale = settings.ArtScale;
+            _arena.HdPreview.LeagueArt = MenuArt;
+            if (UserSettings.IsExternalDirectory(settings.Fleet))
+                _arena.HdPreview.LoadReferenceFleet(settings.Fleet!, false, standalone: true);
+            _arena.TextureFilter = CanvasItem.TextureFilterEnum.Linear;
+        }
+        else if (OS.IsDebugBuild())
         {
             if (userArgs.FirstOrDefault(arg => arg.StartsWith(scaleArg, System.StringComparison.Ordinal)) is { } scale)
             {
@@ -128,10 +157,20 @@ public partial class Main : Control
                 _arena.TextureFilter = CanvasItem.TextureFilterEnum.Linear;
         }
         _hud = GetNode<PanelContainer>("Diagnostics");
+        if (MenuOwnsInput)
+        {
+            _hud.Hide();
+            var scoreboard = GetNode<PanelContainer>("Scoreboard");
+            if (scoreboard.GetThemeStylebox("panel").Duplicate() is StyleBoxFlat style)
+            {
+                style.BgColor = new Color(style.BgColor, .52f);
+                scoreboard.AddThemeStyleboxOverride("panel", style);
+            }
+        }
         _diagnostics = GetNode<Label>("Diagnostics/Text");
         _window = GetWindow();
         GetTree().AutoAcceptQuit = false;
-        _window.CloseRequested += RequestWindowClose;
+        if (!MenuOwnsInput) _window.CloseRequested += RequestWindowClose;
         _acceptInput = _window.HasFocus();
         _window.FocusEntered += OnFocusEntered;
         _window.FocusExited += OnFocusExited;
@@ -143,6 +182,8 @@ public partial class Main : Control
         Relayout();
         Present();
 
+        if (MenuOwnsInput)
+            SetProcessInput(false);
         if (flightSmoke)
             _smoke = new FlightSmoke(this);
         else if (combatSmoke)
@@ -157,10 +198,11 @@ public partial class Main : Control
             try
             {
                 if (effectsSmoke)
-                    CombatEffectsSmoke.Verify();
+                    CombatEffectsSmoke.Verify(_arena.Environment);
                 if (audioSmoke)
                     _audioSmokeFixture = CombatAudioSmoke.Verify(this);
             }
+
             catch (System.InvalidOperationException error)
             {
                 GD.PushError(error.Message);
@@ -174,17 +216,67 @@ public partial class Main : Control
         GD.Print($"Flight prototype ready: {Engine.PhysicsTicksPerSecond} physics ticks/s.");
     }
 
+    private void CreateFeedback(string? audio, float volume, float rumble)
+    {
+        _audio = new(this, audio, volume, Stage.Width);
+        _feedback = new(_audio, _input, rumble, Input.StartJoyVibration, Input.StopJoyVibration);
+    }
+
+    internal void ApplyMenuSettings(UserSettings settings, bool useGeometry = true)
+    {
+        if (useGeometry)
+            _geometry = settings.LegacyGeometry ? ShipGeometry.Legacy : ShipGeometry.Remastered;
+        SetClassic(settings.Classic);
+        _arena.Effects.Settings = settings.Effects with { MaximumDamageEffectsOnHit = true };
+        _arena.HdPreview.ReferenceScale = settings.ArtScale;
+        if (MenuSettings?.Fleet != settings.Fleet)
+        {
+            _arena.HdPreview.ClearReferenceFleet();
+            if (UserSettings.IsExternalDirectory(settings.Fleet))
+                _arena.HdPreview.LoadReferenceFleet(settings.Fleet!, false, standalone: true);
+        }
+        if (MenuSettings is not { } previous || (previous.Audio, previous.Sound, previous.Volume, previous.Vibration, previous.Rumble) !=
+            (settings.Audio, settings.Sound, settings.Volume, settings.Vibration, settings.Rumble))
+        {
+            _feedback?.Silence();
+            if (_audio is { } retired)
+            {
+                _retiredAudio.Add(retired);
+                GetTree().CreateTimer(.15).Timeout += () =>
+                {
+                    if (_retiredAudio.Remove(retired)) retired.Dispose();
+                };
+            }
+            _audio = new(this, settings.Sound ? settings.Audio : null, settings.Volume, Stage.Width);
+            _feedback?.Configure(_audio, settings.Vibration ? settings.Rumble : 0);
+        }
+        MenuSettings = settings;
+    }
+
+    internal void SetMenuPaused(bool paused)
+    {
+        SetPhysicsProcess(!paused);
+        _input.ClearHeld();
+        if (paused)
+        {
+            _restartQueued = _continueQueued = false;
+            _feedback?.Silence();
+        }
+    }
+
     public override void _ExitTree()
     {
         _aiSmoke?.Dispose();
         _feedback?.Reset();
         _audioSmokeFixture?.Dispose();
         _audio?.Dispose();
+        foreach (var audio in _retiredAudio) audio.Dispose();
+        _retiredAudio.Clear();
         if (_window is null)
             return;
         _window.FocusEntered -= OnFocusEntered;
         _window.FocusExited -= OnFocusExited;
-        _window.CloseRequested -= RequestWindowClose;
+        if (!MenuOwnsInput) _window.CloseRequested -= RequestWindowClose;
         Input.JoyConnectionChanged -= OnJoyConnectionChanged;
     }
 
@@ -195,9 +287,9 @@ public partial class Main : Control
             _input.ObserveConfirmRelease(input);
             return;
         }
-        var confirm = _input.IsFreshConfirm(input);
+        var confirm = !MenuOwnsInput && _input.IsFreshConfirm(input);
         _input.ReadEvent(input);
-        if (confirm && Match?.Phase == RoundPhase.Results)
+        if (!MenuOwnsInput && confirm && Match?.Phase == RoundPhase.Results)
         {
             QueueContinue();
             GetViewport().SetInputAsHandled();
@@ -210,9 +302,9 @@ public partial class Main : Control
         {
             case Key.F2: SetClassic(!_classic); break;
             case Key.F3: _hud.Visible = !_hud.Visible; break;
-            case Key.F4: QueueGeometryToggle(); break;
-            case Key.F5: QueueRestart(); break;
-            case Key.F6:
+            case Key.F4 when !MenuOwnsInput: QueueGeometryToggle(); break;
+            case Key.F5 when !MenuOwnsInput: QueueRestart(); break;
+            case Key.F6 when !MenuOwnsInput:
                 _launchMode = _launchMode == LaunchMode.Automatic ? DefaultLaunchMode : LaunchMode.Automatic;
                 QueueRestart();
                 break;
@@ -222,7 +314,7 @@ public partial class Main : Control
             case Key.F8 when OS.IsDebugBuild():
                 _showAi = !_showAi;
                 break;
-            case Key.F11:
+            case Key.F11 when !MenuOwnsInput:
                 _window.Mode = _window.Mode == Window.ModeEnum.Fullscreen
                     ? Window.ModeEnum.Windowed : Window.ModeEnum.Fullscreen;
                 break;
@@ -243,7 +335,10 @@ public partial class Main : Control
         if (_continueQueued)
         {
             if (_match?.Continue(_launchMode, _geometry, commands) == true)
+            {
                 _arena.ResetCombatEffects();
+                if (MenuOwnsInput) _feedback?.Reset();
+            }
             _continueQueued = false;
         }
         if (_restartQueued)
@@ -254,7 +349,10 @@ public partial class Main : Control
                 _arena.ResetCombatEffects();
             }
             else if (_match.RestartRound(_launchMode, _geometry, commands))
+            {
                 _arena.ResetCombatEffects();
+                if (MenuOwnsInput) _feedback?.Reset();
+            }
             _restartQueued = false;
         }
         var previous = Snapshot;
@@ -271,12 +369,16 @@ public partial class Main : Control
     }
 
     private RoundSimulation CreateRound(long id, TickInput held = default) =>
-        new(id, _launchMode, held, _geometry, _roster, _aiSeed);
+        new(id, _launchMode, held, _geometry, _roster, _aiSeed, Stage);
 
     public override void _Process(double delta)
     {
         if (_arena is not null)
+        {
+            if (IsPhysicsProcessing() && _match?.Snapshot.Outcome is null)
+                _arena.Environment?.Advance(delta);
             Present();
+        }
     }
 
     internal void QueueRestart()
@@ -361,11 +463,11 @@ public partial class Main : Control
 
     internal void Layout(Vector2 available)
     {
-        var logical = ArenaView.LogicalSize;
+        var logical = _arena.StageSize;
         var scale = Mathf.Min(available.X / logical.X, available.Y / logical.Y);
         var fitted = logical * scale;
         ArenaFit = new((available - fitted) / 2, fitted);
-        var sideMargin = _classic ? 0f : Mathf.Max(0, ArenaFit.Position.X);
+        var sideMargin = _classic || Stage == ArenaRules.Widescreen ? 0f : Mathf.Max(0, ArenaFit.Position.X);
         _arena.Position = new Vector2(sideMargin, 0);
         _clip.Position = ArenaFit.Position - _arena.Position;
         _clip.Size = fitted + 2 * _arena.Position;
@@ -406,7 +508,7 @@ public partial class Main : Control
             $"DUEL  /  {(_classic ? "Classic" : "Modern")}\n" +
             $"Tick {snapshot.Tick}  |  {Engine.PhysicsTicksPerSecond} Hz\n" +
             $"{Engine.GetFramesPerSecond():F0} FPS  |  {_window.Size.X} x {_window.Size.Y}\n" +
-            $"Arena {ArenaRules.Legacy.Width} x {ArenaRules.Legacy.Height}\n" +
+            $"Arena {Stage.Width} x {Stage.Height}\n" +
             $"Ships {snapshot.Geometry.Width:0} x {snapshot.Geometry.Height:0} ({snapshot.Geometry.Scale:P0})\n" +
             $"{(_launchMode == LaunchMode.Automatic || _roster.HumanCount == 0 ? "Auto launch: all" : "Manual launch: human pilots")}\n\n" +
             $"P1  {ship.X:F1}, {ship.Y:F1}\n" +
@@ -432,5 +534,5 @@ public partial class Main : Control
         }));
 
     public override void _Draw() =>
-        DrawRect(new Rect2(Vector2.Zero, Size), _classic ? Colors.Black : ArenaView.SpaceColour);
+        DrawRect(new Rect2(Vector2.Zero, Size), _classic || _arena?.Environment is not null ? Colors.Black : ArenaView.SpaceColour);
 }

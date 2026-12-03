@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Linq;
 using BlasterDuelRemastered.Core;
@@ -5,7 +6,7 @@ using Godot;
 
 internal static class CombatEffectsSmoke
 {
-    internal static void Verify()
+    internal static void Verify(ArenaEnvironment? environment)
     {
         var palette = Enumerable.Range(0, 6).Select(CombatEffects.LaserColour).ToArray();
         Check(palette.Distinct().Count() == 6 &&
@@ -14,8 +15,41 @@ internal static class CombatEffectsSmoke
             palette[4].G > .8f && palette[4].B < .3f && palette[5].R > palette[5].G && palette[5].G < .7f,
             "distinct blue, green, red, purple, yellow and orange laser slots");
         foreach (var geometry in new[] { ShipGeometry.Remastered, ShipGeometry.Legacy })
+        {
             Verify(geometry);
+            if (environment is not null)
+                VerifyRockImpacts(environment, geometry);
+        }
         GD.Print("Combat effects smoke passed: both geometries, event order/deduplication, recovery, wrap, bounds and limits.");
+    }
+
+    private static void VerifyRockImpacts(ArenaEnvironment environment, ShipGeometry geometry)
+    {
+        var effects = new CombatEffects();
+        effects.Consume(1, 0, geometry, [], [], [], [], SimulationTiming.StepSeconds);
+        var ceiling = environment.SurfaceAt(512, ceiling: true);
+        var floor = environment.SurfaceAt(512, ceiling: false);
+        Check(ceiling.Y is > 0 and <= ArenaEnvironment.CeilingDepth &&
+            floor.Y > ArenaEnvironment.LowerSurfaceY && floor.Y < ArenaView.LogicalSize.Y,
+            "impact origins follow the visible rock contours");
+        var top = new ProjectileSnapshot(new(0, 0), true, 512, -4, 270, 8, default);
+        var bottom = top with { Id = new(0, 1), HeadingDegrees = 90, Y = 696 };
+        var side = top with { X = 1028, Y = 300 };
+        var impact = new CombatEvent(CombatEventKind.ProjectileImpact, 0, bottom.X, bottom.Y, 1, bottom.Id);
+        void Emit(ProjectileSnapshot shot, bool remainsActive = false, CombatEvent[]? events = null) =>
+            environment.EmitLaserImpacts([shot], [shot with { IsActive = remainsActive }], events ?? [],
+                geometry, effects);
+        Emit(top, remainsActive: true);
+        Emit(side);
+        Emit(bottom, events: [impact]);
+        Check(effects.ParticleCount == 0, "active bolts, side exits and ship impacts do not emit terrain particles");
+        Emit(top);
+        Check(effects.ParticleCount == 18, "ceiling burst emits smoke, sparks and rock chips");
+        Emit(bottom);
+        Check(effects.ParticleCount == 36 && effects.ShakeOffset == Vector2.Zero, "lower burst does not trigger shake");
+        for (var i = 1; i <= 80; i++)
+            effects.Consume(1, i, geometry, [], [], [], [], SimulationTiming.StepSeconds);
+        Check(effects.ParticleCount == 0, "terrain impact particles expire");
     }
 
     private static void Verify(ShipGeometry geometry)

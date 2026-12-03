@@ -2,12 +2,13 @@ namespace BlasterDuelRemastered.Core;
 
 internal sealed class ShipState
 {
-    internal ShipState(int slot, bool manualLaunch = false, ShipGeometry? geometry = null)
+    internal ShipState(int slot, bool manualLaunch = false, ShipGeometry? geometry = null, ArenaRules? arena = null)
     {
         Slot = slot;
         Projectiles = [new(new(slot, 0)), new(new(slot, 1))];
         ManualLaunch = manualLaunch;
         Geometry = geometry ?? ShipGeometry.Remastered;
+        Arena = arena ?? ArenaRules.Legacy;
         ResetForLaunch();
         RefreshBounds();
     }
@@ -16,6 +17,7 @@ internal sealed class ShipState
     internal ProjectileState[] Projectiles { get; }
     internal bool ManualLaunch { get; }
     private ShipGeometry Geometry { get; }
+    private ArenaRules Arena { get; }
     internal bool WaitingToLaunch { get; private set; }
     internal bool FireRequested { get; set; }
     internal bool FireArmed { get; set; }
@@ -33,7 +35,7 @@ internal sealed class ShipState
 
     internal void ResetForLaunch()
     {
-        X = ArenaRules.SpawnX(Slot);
+        X = Arena.SpawnAnchorX(Slot);
         Y = ArenaRules.SpawnY;
         Heading = ArenaRules.SpawnHeading;
         LegacySpeed = 0;

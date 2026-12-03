@@ -4,6 +4,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
+using BlasterDuelRemastered.Core;
 using Godot;
 
 internal sealed class CombatAudio : IDisposable
@@ -25,10 +26,12 @@ internal sealed class CombatAudio : IDisposable
     private readonly Voice?[] _launches = new Voice?[Profiles.Length];
     private readonly Voice?[] _explosions = new Voice?[ExplosionVoiceLimit];
     private int _nextExplosion;
+    private readonly float _stageWidth;
     internal bool HasVoices => _streams.Count > 0;
 
-    internal CombatAudio(Node parent, string? directory, float volume)
+    internal CombatAudio(Node parent, string? directory, float volume, float? stageWidth = null)
     {
+        _stageWidth = stageWidth ?? ArenaRules.Legacy.Width;
         if (directory is null || volume <= 0)
             return;
         if (!Path.IsPathFullyQualified(directory) || !Directory.Exists(directory) || !IsExternal(directory))
@@ -53,7 +56,7 @@ internal sealed class CombatAudio : IDisposable
             _explosions[i] = BuildVoice(parent, $"Explosion{i}", "explosion2.wav", volume);
     }
 
-    private static bool IsExternal(string directory)
+    internal static bool IsExternal(string directory)
     {
         var project = System.IO.Path.GetFullPath(ProjectSettings.GlobalizePath("res://"));
         var candidate = Path.GetFullPath(directory);
@@ -146,10 +149,18 @@ internal sealed class CombatAudio : IDisposable
     }
 
     private Voice? BuildVoice(Node parent, string label, string recording, float volume) =>
-        _streams.TryGetValue(recording, out var stream) ? new Voice(parent, label, stream, volume) : null;
+        _streams.TryGetValue(recording, out var stream) ? new Voice(parent, label, stream, volume, _stageWidth) : null;
 
     internal void Laser(int slot, float x) => _lasers[slot]?.Play(x);
     internal void Launch(int slot, float x) => _launches[slot]?.Play(x);
+
+    internal bool Preview()
+    {
+        var voice = System.Linq.Enumerable.FirstOrDefault(_lasers, voice => voice is not null) ??
+            System.Linq.Enumerable.FirstOrDefault(_launches, voice => voice is not null) ?? _explosions[0];
+        voice?.Play(_stageWidth / 2);
+        return voice is not null;
+    }
 
     internal void Explosion(float x)
     {
@@ -193,15 +204,18 @@ internal sealed class CombatAudio : IDisposable
 
     internal sealed class Voice : IDisposable
     {
+        private static int _nextBus;
+        private readonly float _stageWidth;
         private readonly StringName _bus;
         private readonly AudioEffectPanner _panner = new();
         internal AudioStreamPlayer Player { get; }
         internal int Starts { get; private set; }
         internal float Pan => _panner.Pan;
 
-        internal Voice(Node parent, string label, AudioStreamWav stream, float volume)
+        internal Voice(Node parent, string label, AudioStreamWav stream, float volume, float stageWidth)
         {
-            _bus = new($"Combat_{parent.GetInstanceId()}_{label}");
+            _stageWidth = stageWidth;
+            _bus = new($"Combat_{parent.GetInstanceId()}_{++_nextBus}_{label}");
             var index = AudioServer.BusCount;
             AudioServer.AddBus();
             AudioServer.SetBusName(index, _bus);
@@ -218,7 +232,7 @@ internal sealed class CombatAudio : IDisposable
         internal void Play(float x)
         {
             Player.Stop();
-            _panner.Pan = (Mathf.Clamp(x / ArenaView.LogicalSize.X, 0, 1) * 2 - 1) * .28f;
+            _panner.Pan = (Mathf.Clamp(x / _stageWidth, 0, 1) * 2 - 1) * .28f;
             Player.Play();
             Starts++;
         }

@@ -36,6 +36,7 @@ internal sealed class HdShipPreview
     internal float ReferenceScale { get; set; } = 1.29f;
     internal ShipArt Selected { get; private set; }
     internal bool IsReferenceFleet { get; private set; }
+    internal ShipArt[]? LeagueArt { get; set; }
     internal int CycleLength => IsReferenceFleet ? 1 + Art.Length - (int)ShipArt.Heavy : (int)ShipArt.Heavy;
     internal int CycleIndex => Selected == ShipArt.Procedural || !IsReferenceFleet
         ? (int)Selected : (int)Selected - (int)ShipArt.Heavy + 1;
@@ -67,9 +68,9 @@ internal sealed class HdShipPreview
             _atlases[index] = LoadAtlas(Path.Combine(directory, Art[index].File));
     }
 
-    internal void LoadReferenceFleet(string directory, bool startWithHeavy)
+    internal void LoadReferenceFleet(string directory, bool startWithHeavy, bool standalone = false)
     {
-        if (!OS.IsDebugBuild())
+        if (!OS.IsDebugBuild() && !standalone)
             return;
         IsReferenceFleet = true;
         for (var index = (int)ShipArt.Heavy; index < Art.Length; index++)
@@ -84,10 +85,19 @@ internal sealed class HdShipPreview
     }
 
     internal ImageTexture? AtlasFor(int slot) => _atlases[(int)ArtFor(slot)];
+    internal void ClearReferenceFleet()
+    {
+        Array.Clear(_atlases, (int)ShipArt.Heavy, _atlases.Length - (int)ShipArt.Heavy);
+        Array.Clear(_exhaust, (int)ShipArt.Heavy, _exhaust.Length - (int)ShipArt.Heavy);
+        IsReferenceFleet = false;
+    }
     internal HdEngineExhaust? ExhaustFor(int slot) => _exhaust[(int)ArtFor(slot)];
+    internal ImageTexture? AtlasFor(ShipArt art) => _atlases[(int)art];
+    internal HdEngineExhaust? ExhaustFor(ShipArt art) => _exhaust[(int)art];
+    internal static string NameOf(ShipArt art) => Art[(int)art].Name;
 
-    private ShipArt ArtFor(int slot) => slot == 0 ? Selected :
-        IsReferenceFleet ? (ShipArt)((int)ShipArt.Heavy + slot) : ShipArt.Procedural;
+    private ShipArt ArtFor(int slot) => LeagueArt?[slot] ?? (slot == 0 ? Selected :
+        IsReferenceFleet ? (ShipArt)((int)ShipArt.Heavy + slot) : ShipArt.Procedural);
 
     internal float ScaleFor(int slot) => ArtFor(slot) >= ShipArt.Heavy ||
         (slot == 0 && Selected == ShipArt.LightInterceptor && _singleAtlasLabel == "Heavy Fighter") ? ReferenceScale : 1f;

@@ -5,17 +5,16 @@
 
 ## Context
 
-The original game draws to a 1024 x 768 back buffer and uses that coordinate space for gameplay. Presentation should use the full capabilities of modern displays without changing gameplay proportions or opening additional combat space. [ADR-001](ADR-001-fixed-simulation-timestep.md) still governs the simulation clock.
+The original game draws to a 1024 x 768 back buffer and uses that coordinate space for gameplay. The initial migration preserved that playfield in both presentations. The later approved widescreen preset adds a fixed 1366 x 768 gameplay arena for new Modern leagues; Classic retains the original arena. The league selects its preset once, independently of window size. [ADR-001](ADR-001-fixed-simulation-timestep.md) still governs the simulation clock.
 
 ## Decision
 
-Use Godot's **Canvas Items** stretch mode for native-resolution 2D rendering, not an upscaled 1024 x 768 render target. Uniformly fit the logical arena within the available drawable area. The initial arena is the legacy **1024 x 768 logical arena** in both presentation modes:
+Use Godot's **Canvas Items** stretch mode for native-resolution 2D rendering. Uniformly fit the logical arena within the available drawable area:
 
 | Mode | Presentation | Gameplay |
 |---|---|---|
-| **Modern Widescreen (Option B, default)** | Use spare display space for decorative backgrounds, HUD and player information. On displays with less spare space, adapt the UI rather than stretch the arena. | Original arena and rules. Presentation outside the arena does not expose additional combat space. |
-| **Classic (Option A, alternative)** | Preserve the original 4:3 layout; pillarbox or letterbox as needed. Still render at native resolution. | Identical to Modern Widescreen. Switching presentation does not modify or recreate gameplay state. |
-| **Expanded Widescreen (Option C, future)** | A genuine 16:9 combat arena, not a display setting. Additional configurations and custom levels may be considered later. | Not part of initial migration. Expanding the arena requires separate gameplay design, balancing, validation and developer approval. Increasing width alone is not a balancing strategy. |
+| **Modern Widescreen (default)** | Fit the full stage without decorative side margins; preserve its aspect ratio. | New leagues use 1366 x 768 and wrap at the horizontal stage edges. |
+| **Classic** | Preserve the original 4:3 layout; pillarbox or letterbox as needed. | New leagues use 1024 x 768 with legacy wrap offsets. |
 
 Both presentation modes target Full HD, QHD, 4K, ultrawide, 720p and Steam Deck 800p.
 
@@ -41,10 +40,10 @@ Start with one Core-owned logical arena configuration and named arena-dependent 
 | AI rally positions | General rally X is in `[0,1024)` and Y in `[200,600)`. Near-edge chase breaks use Y thresholds 50 and 550 and their own rally bands; nearby X samples are not clamped. (`EnemyAI.cpp:63-73,163-195`.) |
 | Winner flyout | Starts at `x = -100`, `y = 100 + 50 * slot`; completion checks all ships at `x >= 1024` in the original slot order. (`888888.cpp:631-649,980-992`.) |
 
-For presentation, fit the arena uniformly with `min(availableWidth / 1024, availableHeight / 768)`. Godot maps drawing and any arena pointer input through the corresponding transform; resizing changes that transform and UI layout, not the arena configuration. Clip arena drawing to the fitted region so offscreen wrap margins and the winner flyout do not become visible combat space in Modern. Treat quality independently of layout and simulation.
+For presentation, fit the arena uniformly with `min(availableWidth / arenaWidth, availableHeight / arenaHeight)`. Resizing changes that transform and UI layout, not the arena configuration. Clip widescreen drawing at the fitted stage edges, including during flyout. Continuous combat and legacy replay fixtures retain their original arena.
 
 ## Acceptance criteria
 
-- Replay identical initial state, per-tick inputs and controlled RNG. Compare Core state and outcomes across **Classic and Modern**, display resolutions and aspect ratios, rendering frame rates, live resizing, fullscreen/windowed switching, and graphics quality. Presentation changes must not reset the round, advance extra steps or consume Core RNG.
+- For a fixed arena preset, replay identical initial state, per-tick inputs and controlled RNG across presentation settings and render rates. Presentation changes must not reset the round, advance extra steps or consume Core RNG. Replays across different arena presets are not expected to match.
 - Check uniform scaling, clipping, pivots, HUD legibility and input mapping at Full HD, QHD, 4K, ultrawide, 720p and Steam Deck 800p. Test in-place mode switches and resize during gameplay. Native-resolution presentation must not change sprite geometry, collisions, animation timing or the 60 Hz simulation.
 - Use Core regression tests for original arena boundary semantics and deterministic replay, and Godot integration checks for presentation transitions and coordinate mapping. Compare replays by tick, not by render frame.

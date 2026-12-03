@@ -138,6 +138,28 @@ The developer's manual gameplay testing passed, and the current AI behaviour is 
 
 ## M6 — League controls
 
-Normal launches now start a league; the M5 roster, artwork and audio options still work. Add `--continuous` after Godot's `--` for the older unscored prototype. Development scoring options are `--kill-reward=2`, `--death-penalty=1`, `--round-target=8` and `--league-target=6`; the values shown are the defaults.
+The direct gameplay scene starts a league; normal project startup now opens the M7 menu. The M5 roster, artwork and audio options still work. Add `--continuous` after Godot's `--` for the older unscored prototype. Development scoring options are `--kill-reward=2`, `--death-penalty=1`, `--round-target=8` and `--league-target=6`; the values shown are the defaults.
 
 After the flyout, a dedicated full-screen results view replaces the arena and shows the standings on a cockpit display. Use **N**, **Enter**, or an assigned controller's **south button** to continue or start a new league. In six-AI observation mode, any connected controller can confirm. A held press cannot advance or launch the next manual ship. **F5** restarts only an active round, keeping completed league points, the round number and its seed. **F4/F6** restart during active play; during the ending sequence or results they change the next round's configuration.
+
+## M7 — Menus and game flow
+
+```sh
+dotnet build BlasterDuelRemastered.sln
+godot --path src/BlasterDuelRemastered.Godot
+godot --path src/BlasterDuelRemastered.Godot -- --direct-game --humans=1
+```
+
+In the menu, use D-pad/stick or arrow keys and Tab to navigate, south button or Enter to confirm, and east button or Escape to go back. Player steering and fire bindings select and ready each human pilot independently on the ship screen; controller Start requests league start. During gameplay use Escape/Start to pause; F5 asks before restarting an active round. Leaving an unfinished league requires confirmation. Next Round or Start Another League uses the existing Core session; the rematch retains the same roster, rules and artwork.
+
+Settings live in `user://settings.cfg`. CLI options override saved preferences without writing them back. Display changes require confirmation within 15 seconds. To load local art or audio, use **Settings > Optional Local Assets**, choose an external authorised folder, and apply. Choosing **Remember folder** is optional; Copilot session paths are never saved. The six-atlas PNG/exhaust and WAV formats and existing CLI flags are unchanged. Missing art uses procedural hulls and missing recordings remain silent. Local use does not grant redistribution rights.
+
+## M7.5A — Temporary asteroid arena
+
+The four developer-supplied WebP images are used unchanged in `assets/arena/`. The dimmed starfield is aspect-cropped to fill the arena without tiling. The ceiling is confined to the first 23 logical pixels because the upper anchor crash threshold is at the viewport edge; the lower terrain does not draw above the active ship crash threshold at Y = 660. Neither strip forms a side wall. Modern draws both strips into its side margins; Classic clips to the original arena. The background stays fixed during screen shake.
+
+The Moon stays visible while slowly drifting, and its full disc blocks stars and comet trails. A separate cosmetic random stream controls infrequent comet streaks; both animations freeze when gameplay is paused. The environment is on by default. After Godot's `--`, use `--no-arena-environment` to restore the grid, `--no-moon` to hide the Moon, `--comet-rate=0` to disable animated comets, or `--environment-speed=0` to freeze celestial motion. Rate and speed default to `1` and accept `0–3`; the supplied starfield retains its baked-in streaks.
+
+With enhanced effects enabled, lasers retiring at the ceiling or floor throw smoke, orange sparks and small rock chips from the visible surface. Side exits and ship hits do not trigger this effect. Projectile collision, scoring and audio are unchanged.
+
+New Modern leagues use a fixed **1366 × 768** playfield, with ships wrapping at its actual horizontal edges. New Classic leagues retain **1024 × 768** and the original wrap offsets. The league keeps its chosen arena through resizes, display changes, restarts and rematches; nonmatching window shapes may still show bars. Use `--legacy-arena` after Godot's `--` to force Classic geometry for a direct launch. `--continuous` and the established gameplay smoke fixtures retain the original arena.

@@ -20,7 +20,7 @@ godot --headless --path src/BlasterDuelRemastered.Godot res://main.tscn -- --fli
 
 It exits after 361 consecutive callbacks (two remastered traces and one legacy-geometry restart step) or reports the first mismatch and exits nonzero. Add `--max-fps 30` before `--path` to repeat with a render cap below the physics rate. The scenario exercises the production fit code with synthetic sizes; use a real window and physical controllers for visual clipping, fullscreen, input and platform checks that headless mode cannot cover.
 
-The layout assertions distinguish the centered 4:3 arena fit from the clip window: Classic clips at the fit on all sides; Modern includes horizontal margin pixels without changing the arena transform or opening vertical margins. Core wrap regression cases still verify the strict thresholds and pre-movement checks. For the animated fleet, use `--combat-smoke --expect-hd-set --expect-hd-exhaust` with `--reference-fleet=…`. Compare the printed hashes at default and 30 FPS with procedural fallback and the validated pre-change baseline. Test the scale override independently of the gameplay preset. For visual acceptance, follow ships and shots near both edges in Modern and Classic; repeat at both sizes in a resized window and fullscreen.
+Legacy smoke fixtures retain the original 4:3 playfield in either display layout. New Modern leagues use a 1366 × 768 playfield whose clip matches the fitted stage; test that resizing preserves the selected preset and that both horizontal edges wrap without decorative margins. For the animated fleet, use `--combat-smoke --expect-hd-set --expect-hd-exhaust` with `--reference-fleet=…`. Compare the printed legacy hashes at default and 30 FPS with procedural fallback and the validated pre-change baseline. Test the visual scale independently of the gameplay preset. For visual acceptance, follow ships and shots near both edges in Modern and Classic in a resized window and fullscreen.
 
 M4.5B acceptance build: 0 warnings or errors, 90 xUnit cases passed, Python artwork tests passed, and Godot headless startup and flight smoke passed at default FPS and at a 30 FPS cap. Headless fleet combat and rendered OpenGL fleet combat (default FPS at scale `1.29`, 30 FPS at `--hd-scale=1.28`) each passed 2,520 callbacks. Procedural combat passed 720 callbacks; an explicit missing atlas also reported procedural fallback. Across these combat runs, both presets matched the pre-refinement SHA-256 baselines:
 
@@ -109,3 +109,14 @@ The league smoke uses six AI ships, a five-point round target and a two-point le
 With two-hit league damage, all 140 xUnit cases passed. The fixed 30 FPS league smoke completed nine rounds over 8,179 callbacks, ending the 36 × 27 league after six rounds and the 60 × 45 league after three. Continuous combat and AI hashes stayed unchanged. Effects and audio smokes verify maximum flames and smoke after the first surviving league hit, shooter audio without firing vibration, victim-only hit vibration and stronger destruction vibration.
 
 **Developer acceptance (2026-12-03):** M6 is accepted as the current baseline and may be revisited later. Physical controller vibration testing remains deferred.
+
+## M7 menu flow validation
+
+```sh
+godot --headless --path src/BlasterDuelRemastered.Godot -- --menu-flow-smoke
+godot --headless --fixed-fps 30 --max-fps 30 --path src/BlasterDuelRemastered.Godot -- --menu-flow-smoke
+```
+
+The fixture isolates preferences in a temporary `user://` file. It checks display confirmation and timeout, restore defaults, CLI precedence, schema fallback, separate human selections and readiness, simulated disconnect, held input, missing fleet fallback, and leaving and starting another session. It compares spectator state after pause and confirmed restart against a standalone `MatchSession` and checks league points are awarded once. The deliberately malformed settings fixture produces a ConfigFile parse error before falling back to defaults. Use the existing M1–M6 smokes for direct-game replay, effects and audio parity.
+
+Manual acceptance still covers real controller focus and vibration, authored fleet previews and audio on authorised local assets, window rollback on a real display, and readability on desktop, TV and Steam Deck across supported aspect ratios.

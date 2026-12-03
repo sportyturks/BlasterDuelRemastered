@@ -15,6 +15,12 @@ internal sealed class CombatFeedback(CombatAudio audio, LocalInput input, float 
     private long _tick = -1;
     private double _time;
 
+    internal void Configure(CombatAudio replacement, float strength)
+    {
+        audio = replacement;
+        rumbleStrength = strength;
+    }
+
     internal void Consume(RoundSnapshot snapshot, double seconds) =>
         Consume(snapshot.RoundId, snapshot.Tick, snapshot.Ships, snapshot.CombatEvents, seconds);
 
@@ -93,13 +99,18 @@ internal sealed class CombatFeedback(CombatAudio audio, LocalInput input, float 
             stopVibration(device);
     }
 
-    internal void Reset()
+    internal void Silence()
     {
         foreach (var device in _pulses.Keys)
             stopVibration(device);
         _pulses.Clear();
+        audio.Stop();
+    }
+
+    internal void Reset()
+    {
+        Silence();
         _launching = 0;
         _time = 0;
-        audio.Stop();
     }
 }

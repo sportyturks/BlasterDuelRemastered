@@ -72,6 +72,13 @@ internal sealed partial class CombatEffects
                 var opacity = p.Opacity * remaining * Mathf.Min(1, .32f + t * 6);
                 Brush(view, at, new(radius * 1.16f, radius), p.Colour, opacity);
             }
+            else if (p.Kind == ParticleKind.RockChip)
+            {
+                var axis = Vector2.FromAngle(p.DriftPhase + age * 10) * p.Size;
+                var side = axis.Orthogonal() * .52f;
+                view.DrawColoredPolygon([at + axis * .6f, at + side, at - axis * .48f - side * .4f],
+                    new Color(p.Colour, 1 - Mathf.SmoothStep(.35f, 1, t)));
+            }
             else if (p.Kind == ParticleKind.Debris)
             {
                 var sway = Mathf.Sin(p.DriftPhase + age * (1.2f + p.Size * .4f)) - Mathf.Sin(p.DriftPhase);

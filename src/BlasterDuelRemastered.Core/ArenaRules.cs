@@ -2,10 +2,11 @@ namespace BlasterDuelRemastered.Core;
 
 public sealed class ArenaRules
 {
-    private ArenaRules() { }
+    private ArenaRules(int width) => Width = width;
 
-    public static ArenaRules Legacy { get; } = new();
-    public int Width { get; } = 1024;
+    public static ArenaRules Legacy { get; } = new(1024);
+    public static ArenaRules Widescreen { get; } = new(1366);
+    public int Width { get; }
     public int Height { get; } = 768;
 
     internal const int ShipSlotCount = 6;
@@ -15,12 +16,10 @@ public sealed class ArenaRules
     internal const int SpawnHeading = 270;
 
     private const int LeftWrapThreshold = -50;
-    private const int RightWrapThreshold = 1049;
     private const int RightWrapDestination = -40;
     private const int UpperCrashY = 0;
     private const int ActiveLowerCrashY = 660;
     private const int FireMinX = 10;
-    private const int FireMaxX = 1014;
     private const int ProjectileMaxY = 700;
     internal const int ProjectileGroundY = 690;
 
@@ -39,15 +38,18 @@ public sealed class ArenaRules
     internal const int FlyoutSpacingY = 50;
 
     internal static int SpawnX(int shipSlot) => FirstSpawnX + SpawnSpacingX * shipSlot;
+    internal int SpawnAnchorX(int shipSlot) => SpawnX(shipSlot) * Width / Legacy.Width;
 
     internal float WrapShipX(float x) =>
-        x > RightWrapThreshold ? RightWrapDestination :
+        this == Widescreen ? x >= Width ? x - Width : x < 0 ? x + Width : x :
+        x > Width + 25 ? RightWrapDestination :
         x < LeftWrapThreshold ? Width : x;
 
     internal static bool IsBoundaryCrash(float y, bool isActive) =>
         y < UpperCrashY || (isActive && y > ActiveLowerCrashY);
 
-    internal static bool IsWithinFireBounds(float x) => x > FireMinX && x < FireMaxX;
+    internal static bool IsWithinFireBounds(float x) => Legacy.CanFireAt(x);
+    internal bool CanFireAt(float x) => x > FireMinX && x < Width - 10;
 
     internal bool IsProjectileInPlay(float x, float y) =>
         x > 0 && x < Width && y > 0 && y < ProjectileMaxY;

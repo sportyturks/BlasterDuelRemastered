@@ -5,6 +5,7 @@ public sealed class MatchSession
     private readonly int[] _points = new int[RoundRoster.ShipCount];
     private readonly uint _baseSeed;
     private readonly RoundRoster _roster;
+    private readonly ArenaRules _arena;
     private RoundSimulation _round = null!;
     private RoundScoring _scoring = null!;
     private RoundOutcome? _outcome;
@@ -13,10 +14,11 @@ public sealed class MatchSession
     private uint Seed => unchecked(_baseSeed + (uint)(_roundNumber - 1));
 
     public MatchSession(RoundRoster roster, ScoringRules? rules = null, uint aiSeed = 1,
-        LaunchMode launchMode = LaunchMode.ManualForHumanSlots, ShipGeometry? geometry = null)
+        LaunchMode launchMode = LaunchMode.ManualForHumanSlots, ShipGeometry? geometry = null, ArenaRules? arena = null)
     {
         _roster = roster;
         _baseSeed = aiSeed;
+        _arena = arena ?? ArenaRules.Legacy;
         Rules = rules ?? new();
         StartRound(launchMode, geometry, default);
     }
@@ -72,7 +74,7 @@ public sealed class MatchSession
     private void StartRound(LaunchMode mode, ShipGeometry? geometry, TickInput held)
     {
         _scoring = new(Rules, (int[])_points.Clone());
-        _round = new(checked(++_roundId), mode, held, geometry, _roster, new RandomSource(Seed).Next, _scoring);
+        _round = new(checked(++_roundId), mode, held, geometry, _roster, new RandomSource(Seed).Next, _scoring, _arena);
         _outcome = null;
         Snapshot = Capture();
     }
